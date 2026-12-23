@@ -1,12 +1,19 @@
 {
   "name": "herdr-plugin",
   "description": "Small, independent Claude Code plugins for running several sessions side by side",
-  "owner": { "name": "nick0lay" },
+  "owner": {
+    "name": "nick0lay"
+  },
   "plugins": [
     {
       "name": "resource-queue",
       "source": "./plugins/resource-queue",
       "description": "Sessions take turns on something that can't run twice"
+    },
+    {
+      "name": "herdr-sessions",
+      "source": "./plugins/herdr-sessions",
+      "description": "Start Claude sessions in the right place in herdr. Whoever starts a session owns it and is woken when it finishes, needs a human or dies."
     }
   ]
 }

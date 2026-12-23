@@ -1,6 +1,6 @@
 # Design: main plugin
 
-Status: approved by the operator on 2026-12-23, being built.
+Status: approved by the operator and built on 2026-12-23 as [herdr-sessions](../plugins/herdr-sessions).
 It replaces the version with four fixed roles. Based on the [principles](principles.md).
 
 ## Why
@@ -40,7 +40,7 @@ C covers both ways of working. An owner that wants to stay active gets each even
 out the next task. An owner that only waits is woken when there is something to do. A child
 can still send a message at any time. Only the watcher, a script that uses no tokens, runs
 all the time. A child that works forever gives no event, so the watcher also wakes the owner
-once after a long silence.
+after a long silence, and again after twice the time.
 
 ## What we build
 
@@ -67,7 +67,21 @@ children whose result was read and that have nothing uncommitted.
 
 Ten levels below the operator's session, and a setting. This is a safety net: we don't expect
 to reach it. At the limit `start` stops, prints the chain with the reason for
-each step and records the event. The session does the work itself or asks its owner.
+each step and records the event. The new session is **parked** with its brief. The top session
+asks the operator, who raises the limit, and the parked session starts by itself, or decides
+against it, and the owner is told to do the work itself.
+
+`investigate NAME` finds out why a chain got deep: a separate headless Claude reads the chain
+and the transcripts and writes a report. It works from outside, so no working session spends
+context on it. Tested on a chain of three: it took under two minutes and correctly named the
+session that only passed its task on. What should trigger it:
+
+| | For | Against |
+|---|---|---|
+| **At the limit, on the operator's OK** (built) | No surprise costs | With a limit of 10 it will rarely happen |
+| Automatically at a lower level, such as 4, without stopping anything (recommended next) | Finds deep chains while the limit stays a safety net | One headless run per deep chain |
+| A regular run over the log, such as weekly | Sees patterns across many chains | Late; needs a schedule |
+| A process that always observes all sessions | Sees everything at once | One more thing to run; the hooks already report every start |
 
 `claude -p` run directly can't be stopped this way. It is recorded and marked in the tree.
 Sub-agents have Claude Code's own limit; we only count them.
@@ -81,8 +95,8 @@ A local log of events: started, finished, blocked, died, closed, limit reached; 
 depth, reason and session ID. No message text and no code. It stays in `~/.local/state/`,
 never in a project or in this repo. Coffee shop results may be published here.
 
-A skill that reads this log and explains why chains get deep comes later, once there is real
-data.
+`investigate` explains one chain. Looking for patterns across the whole log comes later, once
+there is real data.
 
 ## Approach
 
@@ -94,13 +108,28 @@ add buttons later.
 
 Roles, workflows, review gates, merge policy, other machines.
 
-## To test while building
+## Tested
 
-- A real herdr restart with the plugin installed, and several sessions resuming at once
-- Waking the top session from a grandchild's hook
+With real sessions on the coffee shop, one run each, on a heavily loaded computer:
+
+| Case | Result |
+|---|---|
+| Owner gets backlog tasks 1 and 4, starts one session, ends its turn | Woken 3 seconds after each result, checked it, started the next one, both tasks correct. No loop, no push from a human |
+| The same job without the plugin | Also done: the owner built its own wait command. It had to repair two failed starts by hand and left both sessions and worktrees open |
+| Child killed in the middle of its work | Owner told after 24 seconds; it reopened the child, which finished |
+| Question asked two levels down | Top session told the operator after 2 seconds; the answer went up both levels |
+| herdr restarted with work in progress and one session parked | 11 sessions came back within about 4 minutes. The unfinished ones went on by themselves, finished ones stayed quiet, the parked one was kept |
+| Limit raised after that restart | The parked session started by itself and its result went up two levels |
+| `claude -p` that owns a herdr session | Stayed open until its child had finished |
+| Child hangs in a command (alarm set to 30 and 45 seconds) | Owner woken by the silence alarm, and again when the silence went on |
+| Operator talks to a child directly | Owner told only after the conversation paused |
+
+Still open:
+
 - Starting a session while the operator looks at another space
 - A discovery session that starts an implementation by itself, on the coffee shop backlog
 - A session of a second Claude account: `SendMessage` doesn't reach it, hooks should
+- The eval cases below as `claude plugin eval` cases
 
 ### Measure
 
@@ -129,3 +158,8 @@ One for each failure we have already seen. Add one whenever a real run fails in 
 shell is still loading, so `start` has to try again. A new folder first shows Claude's trust
 question. The `Notification` hook also fires after a minute of plain idling (`idle_prompt`),
 which must not count as "needs a human".
+
+`herdr agent start` takes only one line of text, so the start hook hands over the brief. On a
+slow computer it reports errors although Claude runs, so `start` checks the process list before
+it cleans up. After a restart children can come back minutes after their owner, so they count
+as dead only after 10 minutes then.

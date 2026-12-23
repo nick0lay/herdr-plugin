@@ -70,4 +70,4 @@ Two ways to make a session continue, both *tested*:
 
 The second fits the main plugin, limited to sessions that it started and that haven't
 reported a result. A session the operator resumes by hand must stay quiet.
-Not tested yet: the hook together with a real herdr restart, and several sessions at once.
+*Tested* with a real herdr restart and several sessions at once; `herdr-sessions` does it.

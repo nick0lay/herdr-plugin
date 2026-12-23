@@ -26,7 +26,7 @@ Full version, for operators too: `docs/principles.md`.
 
 - Never create, close or restart anything in the operator's own herdr sessions. Use the herdr session `herdr-plugin`; the operator can watch with `herdr session attach herdr-plugin`.
 - Try plugins on a fresh copy of the coffee shop: `examples/coffee-shop/setup <folder>`.
-- `python3 -m unittest discover plugins/resource-queue/test`
+- `python3 -m unittest discover plugins/resource-queue/test`, and the same for `plugins/herdr-sessions/test`
 
 ## Choosing between herdr and Claude Code
 

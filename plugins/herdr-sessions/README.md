@@ -1,0 +1,76 @@
+# herdr-sessions
+
+Claude sessions that start other sessions in [herdr](https://herdr.dev). Whoever starts a
+session owns it and is woken when it finishes, needs a human, dies or goes silent. Nobody has
+to remember to report, and nobody has to check in a loop.
+
+## Install
+
+```
+/plugin install herdr-sessions --marketplace nick0lay/herdr-plugin
+```
+
+Then update herdr's own Claude integration, which brings conversations back after a restart:
+`herdr integration install claude`.
+
+## Use it
+
+Just ask: "Do task 1 in its own session, and when it's done, task 4 on top of it." Claude
+starts the first session, ends its turn, is woken with the result, checks it and starts the
+second one.
+
+What Claude runs for that, and what you can run too:
+
+| Command | |
+|---|---|
+| `start NAME --why TEXT --brief FILE` | New tab in the repo's space. `--branch NAME` makes a worktree, `--base REF` builds on another branch, `--repo PATH` goes to another repo, `-- OPTIONS` go to Claude |
+| `tree` | Who started whom, why, and what each session does now |
+| `close NAME` | Close a finished session. Refuses if its result wasn't read or changes aren't committed. Branches are kept |
+| `resume NAME` | Open a session again after it died |
+| `limit [N]` | Show or set how deep chains may get, 10 by default |
+| `investigate NAME` | A separate headless Claude reads the chain and explains why it got this deep |
+
+The script is `scripts/herdr-sessions` in the plugin's folder.
+
+## How it works
+
+Hooks record what each session does. While an owner is idle, a small script waits beside it
+and wakes it when there is news. The script uses no tokens; only a wake-up costs a turn.
+
+| What happens to a session | Who is woken |
+|---|---|
+| It finishes, or stops with an error | Its owner, with the last message |
+| Its turn ends but a background job or its own sessions still run | Nobody yet |
+| It waits on a question or a permission | The session at the top, which tells you, and the owner. herdr shows a notification |
+| It dies | Its owner, after 20 seconds; up to 10 minutes right after a restart |
+| It is silent for 30 minutes | Its owner; again after 1 hour, 2 hours and so on |
+| You talk to it yourself | Its owner, after a pause of 2 minutes |
+
+`claude -p` runs started by a session appear in the tree too. Sub-agents don't.
+
+**After a herdr restart**, unfinished sessions that were started with `start` go on by
+themselves. Your own sessions stay quiet, but are still woken by their children.
+
+**At the depth limit** a new session is parked, not lost. The top session asks you. Raise the
+limit and it starts by itself; close it and its owner is told to do the work itself.
+A `claude -p` that Claude runs directly can't be parked. It is marked in the tree.
+
+## Settings
+
+Environment variables of the session: `HERDR_SESSIONS_SILENT_SECONDS` (1800),
+`HERDR_SESSIONS_SETTLE_SECONDS` (120), `HERDR_SESSIONS_DEAD_SECONDS` (20),
+`HERDR_SESSIONS_RETURN_SECONDS` (600, the wait after a restart),
+`HERDR_SESSIONS_CLAUDE_OPTIONS` (options for every session it starts, such as
+`--model sonnet`), `HERDR_SESSIONS_HOME`.
+
+## Your data
+
+Everything stays in `~/.local/state/herdr-sessions` on your computer. `log.jsonl` holds events
+with names and reasons, but no messages or code. `state.json`, `briefs/` and `reports/` do hold
+briefs, last messages and reports. Finished sessions and their
+briefs are deleted after 30 days; the log and the reports stay until you delete them.
+
+## Needs
+
+herdr 0.9.5 or newer, Claude Code 2.1.357 or newer, Python 3.9 or newer, macOS or Linux.
+Tests: `python3 -m unittest discover plugins/herdr-sessions/test`

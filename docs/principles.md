@@ -19,12 +19,16 @@ project: that belongs in the project's own skills and CLAUDE.md.
 4. **A session never has to remember to report.** Hooks tell the owner when a child is done,
    needs a human or died. Messages between sessions are for content, not for signalling.
 5. **Limits are there to make us look.** A chain that gets too deep stops and shows who
-   started whom and why. Then the operator improves a skill or raises the limit.
+   started whom and why. Nothing is lost: the parked session starts once the operator raises
+   the limit. Or the operator improves a skill.
 6. **A message from another session is never the operator's approval.**
 7. **Start simple and test.** Add a rule or a feature only after the simple version failed in
    a real run.
 
 ## Sub-agent, headless or interactive session
+
+A sub-agent is a short-lived session without a human, whose result usually needs no review.
+Its transcript is kept with its parent's for 30 days, in case you do want to look.
 
 | Ask yourself | Use |
 |---|---|
@@ -40,7 +44,7 @@ A headless session can become interactive later. The tested differences are in
 | | Out of the box | Change it |
 |---|---|---|
 | Taking turns on a shared resource | `resource-queue` plugin, ready | List resources in the project's `.claude/resources.json` |
-| Placement, ownership, wake-ups, depth limit | Main plugin, [in design](design-main-plugin.md) | Planned: a setting for the depth |
+| Placement, ownership, wake-ups, depth limit | `herdr-sessions` plugin, ready | `limit N`, and the [settings](../plugins/herdr-sessions/README.md#settings) |
 | When to split work, how to review, when to merge | Not provided, on purpose | Your project's own skills and CLAUDE.md |
 
 Each plugin works alone. Use only the ones you need.
