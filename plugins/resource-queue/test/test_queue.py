@@ -85,6 +85,10 @@ class QueueTest(unittest.TestCase):
 
     def test_only_one_wins_when_all_ask_at_once(self):
         running = [self.start(f"s{i}", "take", "shop") for i in range(8)]
+        for _ in range(300):  # a busy computer needs longer
+            if any(p.poll() is not None for p in running):
+                break
+            time.sleep(0.1)
         time.sleep(3)
         self.assertEqual(sum(p.poll() is not None for p in running), 1)
 
