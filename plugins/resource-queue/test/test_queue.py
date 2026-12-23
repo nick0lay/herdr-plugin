@@ -1,0 +1,175 @@
+"""Tests with real processes. Run: python3 -m unittest discover plugins/resource-queue/test"""
+import json
+import os
+import pathlib
+import signal
+import subprocess
+import tempfile
+import time
+import unittest
+
+QUEUE = pathlib.Path(__file__).parents[1] / "scripts/resource-queue"
+
+
+class QueueTest(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.home = pathlib.Path(temp.name) / "state"
+        self.project = pathlib.Path(temp.name) / "project"
+        (self.project / ".claude").mkdir(parents=True)
+        self.sessions = {}
+
+    def session(self, name):
+        """A stand-in for a Claude session: a process that lives until killed."""
+        if name not in self.sessions:
+            p = subprocess.Popen(["sleep", "60"])
+            self.addCleanup(lambda: (p.kill(), p.wait()))
+            self.sessions[name] = p
+        return self.sessions[name]
+
+    def start(self, session, *args):
+        env = {**os.environ, "RESOURCE_QUEUE_HOME": str(self.home),
+               "CLAUDE_CODE_SESSION_ID": session, "CLAUDE_PID": str(self.session(session).pid)}
+        p = subprocess.Popen([QUEUE, *args], env=env, cwd=self.project, text=True,
+                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        self.addCleanup(lambda: (p.poll() is None and p.kill(), p.wait(), p.stdout.close()))
+        return p
+
+    def remind(self, session):
+        env = {**os.environ, "RESOURCE_QUEUE_HOME": str(self.home), "RESOURCE_QUEUE_REMIND_SECONDS": "1"}
+        p = subprocess.Popen([QUEUE, "remind"], env=env, cwd=self.project, text=True, stdin=subprocess.PIPE,
+                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        self.addCleanup(lambda: (p.poll() is None and p.kill(), p.wait(), p.stdout.close()))
+        p.stdin.write(json.dumps({"session_id": session}))
+        p.stdin.close()
+        return p
+
+    def run_queue(self, session, *args):
+        p = self.start(session, *args)
+        out, _ = p.communicate(timeout=10)
+        return p.returncode, out
+
+    def wait_in_line(self, session):
+        p = self.start(session, "take", "shop")
+        deadline = time.time() + 5
+        while session not in self.run_queue("viewer", "list")[1]:
+            self.assertLess(time.time(), deadline, "never joined the queue")
+            time.sleep(0.05)
+        return p
+
+    def assert_still_waiting(self, p, seconds=1.5):
+        time.sleep(seconds)
+        self.assertIsNone(p.poll(), "got the resource too early")
+
+    def crash(self, session):
+        self.sessions[session].send_signal(signal.SIGKILL)
+
+    def test_waits_until_released(self):
+        self.assertIn("Your turn", self.run_queue("a", "take", "shop")[1])
+        b = self.wait_in_line("b")
+        self.assert_still_waiting(b)
+        self.run_queue("a", "release", "shop")
+        self.assertIn("Your turn", b.communicate(timeout=5)[0])
+
+    def test_served_in_order(self):
+        self.run_queue("a", "take", "shop")
+        waiting = [(s, self.wait_in_line(s)) for s in "bcdef"]
+        holder = "a"
+        for i, (session, p) in enumerate(waiting):
+            self.run_queue(holder, "release", "shop")
+            self.assertIn("Your turn", p.communicate(timeout=5)[0])
+            for _, later in waiting[i + 1:]:
+                self.assertIsNone(later.poll())
+            holder = session
+
+    def test_only_one_wins_when_all_ask_at_once(self):
+        running = [self.start(f"s{i}", "take", "shop") for i in range(8)]
+        time.sleep(3)
+        self.assertEqual(sum(p.poll() is not None for p in running), 1)
+
+    def test_crashed_holder_is_replaced(self):
+        self.run_queue("a", "take", "shop")
+        b = self.wait_in_line("b")
+        self.crash("a")
+        self.assertIn("without releasing", b.communicate(timeout=5)[0])
+
+    def test_crashed_holder_keeps_it_while_its_job_still_runs(self):
+        busy = self.project / "busy"
+        busy.touch()
+        (self.project / ".claude/resources.json").write_text(json.dumps({"shop": {"free_check": "test ! -e busy"}}))
+        self.run_queue("a", "take", "shop")
+        b = self.wait_in_line("b")
+        self.crash("a")
+        self.assert_still_waiting(b)
+        busy.unlink()
+        self.assertIn("Your turn", b.communicate(timeout=5)[0])
+
+    def test_waiter_that_gave_up_is_skipped(self):
+        self.run_queue("a", "take", "shop")
+        b, c = self.wait_in_line("b"), self.wait_in_line("c")
+        b.kill()
+        b.wait()
+        self.run_queue("a", "release", "shop")
+        self.assertIn("Your turn", c.communicate(timeout=5)[0])
+
+    def test_waiting_stops_when_its_session_ends(self):
+        self.run_queue("a", "take", "shop")
+        b = self.wait_in_line("b")
+        self.crash("b")
+        self.assertNotIn("Your turn", b.communicate(timeout=5)[0])
+
+    def test_restarted_session_keeps_its_turn(self):
+        self.run_queue("a", "take", "shop")
+        self.crash("a")
+        self.sessions.pop("a").wait()
+        self.assertIn("already hold", self.run_queue("a", "take", "shop")[1])
+        self.assert_still_waiting(self.wait_in_line("b"))
+
+    def test_only_the_holder_can_release(self):
+        self.run_queue("a", "take", "shop")
+        code, out = self.run_queue("b", "release", "shop")
+        self.assertEqual((code, out), (1, "You don't hold shop.\n"))
+
+    def test_resources_are_independent(self):
+        self.run_queue("a", "take", "shop")
+        self.assertIn("Your turn", self.run_queue("b", "take", "oven")[1])
+
+    def test_hint_names_the_resources_of_this_project_only(self):
+        self.assertEqual(self.run_queue("a", "hint"), (0, ""))
+        (self.project / ".claude/resources.json").write_text(json.dumps({"shop": {"what": "One test at a time."}}))
+        self.assertIn("- shop: One test at a time.", self.run_queue("a", "hint")[1])
+
+    def test_idle_holder_is_reminded_once_somebody_waits(self):
+        self.run_queue("a", "take", "shop")
+        p = self.remind("a")
+        self.assert_still_waiting(p, 2)
+        self.wait_in_line("b")
+        self.assertEqual(p.wait(timeout=5), 2)
+        self.assertIn("You still hold shop", p.stdout.read())
+
+    def test_no_reminder_after_release_or_without_a_resource(self):
+        self.assertEqual(self.remind("a").wait(timeout=5), 0)
+        self.run_queue("a", "take", "shop")
+        p = self.remind("a")
+        time.sleep(0.5)
+        self.run_queue("a", "release", "shop")
+        self.assertEqual(p.wait(timeout=5), 0)
+
+    def test_only_the_newest_reminder_stays(self):
+        self.run_queue("a", "take", "shop")
+        old = self.remind("a")
+        time.sleep(0.5)
+        new = self.remind("a")
+        self.assertEqual(old.wait(timeout=5), 0)
+        self.wait_in_line("b")
+        self.assertEqual(new.wait(timeout=5), 2)
+
+    def test_bad_name_shows_help(self):
+        code, out = self.run_queue("a", "take", "../evil")
+        self.assertEqual(code, 1)
+        self.assertIn("resource-queue take NAME", out)
+
+
+if __name__ == "__main__":
+    unittest.main()

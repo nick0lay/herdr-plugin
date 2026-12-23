@@ -1,0 +1,12 @@
+{
+  "name": "herdr-plugin",
+  "description": "Small, independent Claude Code plugins for running several sessions side by side",
+  "owner": { "name": "nick0lay" },
+  "plugins": [
+    {
+      "name": "resource-queue",
+      "source": "./plugins/resource-queue",
+      "description": "Sessions take turns on something that can't run twice"
+    }
+  ]
+}

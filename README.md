@@ -1,2 +1,13 @@
-# herdr-sessions
-Claude Code plugin: where work goes in herdr (spaces, worktrees, tabs) and how sessions start, talk and hand over
+# herdr-plugin
+
+Small, independent Claude Code plugins for running several sessions side by side.
+
+| Plugin | What it does | Status |
+|---|---|---|
+| [resource-queue](plugins/resource-queue) | Sessions take turns on something that can't run twice, such as a heavy local service, a fixed port or a browser | First version |
+| Main plugin | Where work goes in [herdr](https://herdr.dev), how sessions start, report and hand over | [In design](docs/design-main-plugin.md) |
+
+- [Principles](docs/principles.md): what the plugins are for, what you get and what you can change
+- [herdr and Claude Code: which one does what](docs/herdr-and-claude-code.md)
+- [Feature map](docs/feature-map.md): what both tools offer, with versions
+- [Coffee shop](examples/coffee-shop), the example project the plugins are tried on

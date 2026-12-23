@@ -1,0 +1,15 @@
+#!/bin/bash
+# Create a fresh copy of the coffee shop, each repo with its own git history: setup <new folder>
+set -euo pipefail
+src=$(cd "$(dirname "$0")" && pwd)
+to=${1:?usage: setup <new folder>}
+[ ! -e "$to" ] || { echo "already exists: $to" >&2; exit 1; }
+mkdir -p "$to"
+cp -R "$src/backlog" "$to/backlog"
+for repo in shop-api shop-web; do
+  cp -R "$src/$repo" "$to/$repo"
+  git -C "$to/$repo" init -q -b main
+  git -C "$to/$repo" add .
+  git -C "$to/$repo" -c user.name="Coffee Shop" -c user.email=shop@example.com commit -qm "Open the shop"
+done
+echo "$to"

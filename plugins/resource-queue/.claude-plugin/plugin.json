@@ -1,0 +1,9 @@
+{
+  "name": "resource-queue",
+  "version": "0.1.0",
+  "description": "Sessions take turns on something that can't run twice. The next one is woken when it is free.",
+  "author": {
+    "name": "nick0lay"
+  },
+  "license": "MIT"
+}

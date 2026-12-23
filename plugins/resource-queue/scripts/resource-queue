@@ -1,0 +1,182 @@
+#!/usr/bin/env python3
+"""Sessions take turns on something that can't run twice.
+
+resource-queue take NAME      wait for your turn, then hold NAME
+resource-queue release NAME   let the next session have it
+resource-queue list           who holds what, and who waits
+"""
+import fcntl
+import json
+import os
+import pathlib
+import re
+import subprocess
+import sys
+import time
+
+# One place for the whole machine, shared by all Claude accounts of this user.
+HOME = pathlib.Path(os.environ.get("RESOURCE_QUEUE_HOME") or pathlib.Path.home() / ".local/state/resource-queue")
+POLL_SECONDS = 0.5
+REMIND_SECONDS = float(os.environ.get("RESOURCE_QUEUE_REMIND_SECONDS") or 300)
+
+
+def started(pid):
+    """Start time of a process, or "" if it is gone. Tells a reused pid apart."""
+    env = {**os.environ, "LC_ALL": "C", "TZ": "UTC"}
+    ps = subprocess.run(["ps", "-o", "stat=,lstart=", "-p", str(pid)], capture_output=True, text=True, env=env)
+    stat, _, when = ps.stdout.strip().partition(" ")
+    return "" if stat.startswith("Z") else when.strip()
+
+
+def process(pid):
+    return {"pid": pid, "started": started(pid)}
+
+
+def alive(p):
+    return bool(p["started"]) and started(p["pid"]) == p["started"]
+
+
+class State:
+    """The queue of one resource, locked while open and saved on exit."""
+
+    def __init__(self, name):
+        HOME.mkdir(parents=True, exist_ok=True, mode=0o700)
+        self.path = HOME / f"{name}.json"
+        self.lock = HOME / f"{name}.lock"
+
+    def __enter__(self):
+        self.file = open(self.lock, "w")
+        fcntl.flock(self.file, fcntl.LOCK_EX)
+        self.data = json.loads(self.path.read_text()) if self.path.exists() else {"holder": None, "waiting": []}
+        return self.data
+
+    def __exit__(self, error, *_):
+        if error is None:
+            new = self.path.with_suffix(".new")
+            new.write_text(json.dumps(self.data, indent=2))
+            new.replace(self.path)
+        self.file.close()
+
+
+def project():
+    """The project's folder and its shared resources, from .claude/resources.json."""
+    here = pathlib.Path.cwd()
+    for folder in [here, *here.parents]:
+        file = folder / ".claude/resources.json"
+        if file.exists():
+            return folder, json.loads(file.read_text())
+    return here, {}
+
+
+def is_free(name):
+    folder, resources = project()
+    check = resources.get(name, {}).get("free_check")
+    return not check or subprocess.run(check, shell=True, cwd=folder, capture_output=True).returncode == 0
+
+
+def take(name, session, owner):
+    me = {"session": session, "folder": os.getcwd(), "owner": owner, "waiter": process(os.getpid())}
+    with State(name) as state:
+        holder = state["holder"]
+        if holder and holder["session"] == session:
+            holder["owner"] = owner  # the same session after a restart
+            print(f"You already hold {name}.")
+            return
+        state["waiting"].append(me)
+
+    while alive(owner):
+        crashed = False
+        with State(name) as state:
+            state["waiting"] = [w for w in state["waiting"] if alive(w["waiter"])]
+            holder = state["holder"]
+            my_turn = state["waiting"][0]["waiter"] == me["waiter"]
+            if my_turn and holder and not alive(holder["owner"]):
+                crashed = True
+            if my_turn and (not holder or (crashed and is_free(name))):
+                state["waiting"].pop(0)
+                state["holder"] = {**me, "since": time.time()}
+                print(f"Your turn: you hold {name}. Release it when you are done.")
+                if crashed:
+                    print("The last session ended without releasing it. Check that nothing of it is still running.")
+                return
+        time.sleep(POLL_SECONDS)
+
+
+def release(name, session):
+    with State(name) as state:
+        if not state["holder"] or state["holder"]["session"] != session:
+            sys.exit(f"You don't hold {name}.")
+        state["holder"] = None
+    print(f"Released {name}.")
+
+
+def show():
+    for path in sorted(HOME.glob("*.json")):
+        with State(path.stem) as state:
+            holder = state["holder"]
+            waiting = [w for w in state["waiting"] if alive(w["waiter"])]
+        if holder:
+            minutes = int((time.time() - holder["since"]) / 60)
+            gone = "" if alive(holder["owner"]) else ", session is gone"
+            print(f"{path.stem}: held for {minutes} min by {holder['session']} in {holder['folder']}{gone}")
+        else:
+            print(f"{path.stem}: free")
+        for place, w in enumerate(waiting, 1):
+            print(f"  {place}. {w['session']} in {w['folder']}")
+
+
+def hint():
+    """For the start hook: name the shared resources. Says nothing in other projects."""
+    resources = project()[1]
+    if resources:
+        print("Other Claude sessions use these resources of this project too:")
+        for name, about in resources.items():
+            print(f"- {name}: {about.get('what', '')}")
+        print("Before you use one, also for a test, take your turn with the resource-queue:resource-queue skill.")
+
+
+def remind(session):
+    """For the stop hook: wake a session that sits idle on something others wait for."""
+    me = process(os.getpid())
+    held = []
+    for path in HOME.glob("*.json"):
+        with State(path.stem) as state:
+            if state["holder"] and state["holder"]["session"] == session:
+                state["holder"]["reminder"] = me  # replaces the one from the previous turn
+                held.append(path.stem)
+    idle_since = time.time()
+    while held:
+        time.sleep(POLL_SECONDS)
+        for name in list(held):
+            with State(name) as state:
+                holder = state["holder"]
+                if not holder or holder.get("reminder") != me or not alive(holder["owner"]):
+                    held.remove(name)
+                elif time.time() - idle_since >= REMIND_SECONDS and any(alive(w["waiter"]) for w in state["waiting"]):
+                    print(f"You still hold {name} and another session waits for it. If you are done, release it. "
+                          "If you still use it, carry on. If you are stuck on something only a human can do, "
+                          "such as a login, tell your manager session, or the user if you have none, "
+                          f"what is needed and that {name} is blocked.", file=sys.stderr)
+                    sys.exit(2)
+
+
+def main(args):
+    if args == ["hint"]:
+        return hint()
+    if args == ["remind"]:
+        return remind(json.load(sys.stdin)["session_id"])
+    if args == ["list"]:
+        return show()
+    if len(args) != 2 or args[0] not in ("take", "release") or not re.fullmatch(r"[a-z0-9][a-z0-9_-]*", args[1]):
+        sys.exit(__doc__.strip())
+    # The holder is the Claude session, not this short-lived command.
+    owner = process(int(os.environ.get("CLAUDE_PID") or os.getppid()))
+    session = os.environ.get("CLAUDE_CODE_SESSION_ID") or f"pid-{owner['pid']}"
+    if args[0] == "take":
+        take(args[1], session, owner)
+    else:
+        release(args[1], session)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

@@ -1,6 +1,6 @@
 # Design: main plugin
 
-Status: second proposal, waiting for the operator's choice, 2026-12-23. No code yet.
+Status: approved by the operator on 2026-12-23, being built.
 It replaces the version with four fixed roles. Based on the [principles](principles.md).
 
 ## Why

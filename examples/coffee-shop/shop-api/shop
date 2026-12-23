@@ -1,0 +1,21 @@
+#!/bin/bash
+# Run the shop service: shop start | stop | check | test
+# Fixed name and port on purpose: only one copy fits on the machine.
+set -euo pipefail
+cd "$(dirname "$0")"
+name=coffee-shop-api
+url=http://localhost:8642
+
+healthy() { curl -fsS -m 2 "$url/health" 2>/dev/null; }
+
+case "${1:-}" in
+  start)
+    docker build -q -t "$name" . >/dev/null
+    docker run -d --rm --name "$name" -p 127.0.0.1:8642:8642 -e BUILT_FROM="$PWD" "$name" >/dev/null
+    for _ in $(seq 50); do healthy >/dev/null && { echo "open at $url"; exit 0; }; sleep 0.2; done
+    echo "started, but not healthy after 10 seconds" >&2; exit 1 ;;
+  stop)  docker stop -t 1 "$name" >/dev/null && echo "closed" ;;
+  check) healthy || { echo "not running" >&2; exit 1; }; echo ;;
+  test)  python3 morning_rush.py ;;
+  *)     sed -n 2p "$0" >&2; exit 2 ;;
+esac

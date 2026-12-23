@@ -1,0 +1,6 @@
+{
+  "coffee-shop-api": {
+    "what": "The running shop on port 8642. One test at a time.",
+    "free_check": "! pgrep -f morning_rush.py"
+  }
+}
