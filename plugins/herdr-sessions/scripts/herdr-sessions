@@ -28,7 +28,7 @@ def setting(name, default):
 
 
 DEFAULT_LIMIT = 10
-POLL_SECONDS = 1
+POLL_SECONDS = 2
 DEAD_SECONDS = setting("DEAD_SECONDS", 20)
 RETURN_SECONDS = setting("RETURN_SECONDS", 600)  # after a herdr restart, children may come back later than their owner
 SETTLE_SECONDS = setting("SETTLE_SECONDS", 120)  # the operator is talking to the session: wait for a pause
@@ -39,20 +39,22 @@ BUSY = ("starting", "working", "human", "waiting", "parked")  # everything else 
 
 # --- records ---
 
-def processes(pids):
-    """Start time of each running process. Tells a reused pid apart."""
-    pids = [str(p) for p in pids if p]
-    if not pids:
-        return {}
+def processes():
+    """Start time of every running process. Tells a reused pid apart."""
     env = {**os.environ, "LC_ALL": "C", "TZ": "UTC"}
-    ps = subprocess.run(["ps", "-o", "pid=,stat=,lstart=", "-p", ",".join(pids)], capture_output=True, text=True, env=env)
-    rows = [line.split(None, 2) for line in ps.stdout.splitlines()]
-    return {int(pid): when.strip() for pid, stat, when in rows if not stat.startswith("Z")}
+    while True:
+        # All processes: on macOS that is ten times faster than asking for two.
+        ps = subprocess.run(["ps", "-axo", "pid=,stat=,lstart="], capture_output=True, text=True, env=env)
+        rows = [line.split(None, 2) for line in ps.stdout.splitlines()]
+        found = {int(pid): when.strip() for pid, stat, when in rows if not stat.startswith("Z")}
+        if os.getpid() in found:  # otherwise ps itself failed, which says nothing about the sessions
+            return found
+        time.sleep(0.1)
 
 
 def my_process():
     pid = int(os.environ.get("CLAUDE_PID") or os.getppid())
-    return [pid, processes([pid]).get(pid, "")]
+    return [pid, processes().get(pid, "")]
 
 
 def alive(session, running):
@@ -301,7 +303,7 @@ def watch(me):
         with State() as data:
             s = data["sessions"].get(me)
             family = below(data, me)
-            running = processes([mine[0], *(x["process"][0] for x in family if x.get("process"))])
+            running = processes()
             if running.get(mine[0]) != mine[1]:
                 return None
             if s and s.get("process") == mine:
@@ -537,7 +539,7 @@ def close(name, me):
 def resume(name, me):
     with State() as data:
         s = find(data, name, me)
-        if alive(s, processes([(s.get("process") or [0])[0]])):
+        if alive(s, processes()):
             sys.exit(f'"{name}" is still running.')
         if not s.get("place"):
             sys.exit(f'"{name}" was not started with this plugin. Use: claude --resume {s["id"]}')
@@ -554,7 +556,7 @@ def resume(name, me):
 def tree(me):
     with State() as data:
         sessions = data["sessions"]
-        running = processes([s["process"][0] for s in sessions.values() if s.get("process")])
+        running = processes()
         lines = []
 
         def show(s, indent):

@@ -90,7 +90,8 @@ class QueueTest(unittest.TestCase):
                 break
             time.sleep(0.1)
         time.sleep(3)
-        self.assertEqual(sum(p.poll() is not None for p in running), 1)
+        done = [(p.returncode, p.stdout.read()) for p in running if p.poll() is not None]
+        self.assertEqual(len(done), 1, done)
 
     def test_crashed_holder_is_replaced(self):
         self.run_queue("a", "take", "shop")

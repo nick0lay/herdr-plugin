@@ -20,12 +20,23 @@ POLL_SECONDS = 0.5
 REMIND_SECONDS = float(os.environ.get("RESOURCE_QUEUE_REMIND_SECONDS") or 300)
 
 
+known = {"at": 0, "processes": {}}
+
+
 def started(pid):
     """Start time of a process, or "" if it is gone. Tells a reused pid apart."""
-    env = {**os.environ, "LC_ALL": "C", "TZ": "UTC"}
-    ps = subprocess.run(["ps", "-o", "stat=,lstart=", "-p", str(pid)], capture_output=True, text=True, env=env)
-    stat, _, when = ps.stdout.strip().partition(" ")
-    return "" if stat.startswith("Z") else when.strip()
+    if pid not in known["processes"] or time.time() - known["at"] > POLL_SECONDS / 2:
+        env = {**os.environ, "LC_ALL": "C", "TZ": "UTC"}
+        while True:
+            # All processes: on macOS that is ten times faster than asking for two.
+            ps = subprocess.run(["ps", "-axo", "pid=,stat=,lstart="], capture_output=True, text=True, env=env)
+            rows = [line.split(None, 2) for line in ps.stdout.splitlines()]
+            found = {int(pid): when.strip() for pid, stat, when in rows if not stat.startswith("Z")}
+            if os.getpid() in found:  # otherwise ps itself failed, which says nothing about the other process
+                break
+            time.sleep(0.1)
+        known.update(at=time.time(), processes=found)
+    return known["processes"].get(pid, "")
 
 
 def process(pid):
