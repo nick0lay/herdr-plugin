@@ -35,7 +35,7 @@ from this checkout, and records are kept in the new folder, so your real session
 records are not touched. An installed copy of the same plugin is replaced in these sessions, not
 run twice.
 
-Then, in another terminal:
+Then, in a terminal window outside herdr (herdr refuses to attach from one of its own panes):
 
 1. `herdr session attach herdr-plugin`
 2. In the space `shop-api`, run the `claude --plugin-dir ...` line that `try` printed. Accept the
