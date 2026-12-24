@@ -46,7 +46,11 @@ def processes():
     env = {**os.environ, "LC_ALL": "C", "TZ": "UTC"}
     while True:
         # All processes: on macOS that is ten times faster than asking for two.
-        ps = subprocess.run(["ps", "-axo", "pid=,stat=,lstart="], capture_output=True, text=True, env=env)
+        try:
+            ps = subprocess.run(["ps", "-axo", "pid=,stat=,lstart="], capture_output=True, text=True, env=env)
+        except PermissionError:  # it stays forbidden, so trying again doesn't help
+            sys.exit("Can't see which sessions are alive: ps is forbidden here, as in Claude Code's Bash sandbox. "
+                     f"For the fix, run: {sys.argv[0]} doctor")
         rows = [line.split(None, 2) for line in ps.stdout.splitlines()]
         found = {int(pid): when.strip() for pid, stat, when in rows if not stat.startswith("Z")}
         if os.getpid() in found:  # otherwise ps itself failed, which says nothing about the sessions
@@ -178,7 +182,8 @@ def hook_start(data, given):
         s["back"] = time.time()
         if s.get("brief") and s["state"] in BUSY + ("died",):
             s["continue"] = True
-    s.update(process=process, transcript=given.get("transcript_path"), folder=given.get("cwd"))
+    # `cwd` moves with a `cd` in the Bash tool and still holds that folder after a compaction. The project folder stays.
+    s.update(process=process, transcript=given.get("transcript_path"), folder=os.environ.get("CLAUDE_PROJECT_DIR") or given.get("cwd"))
     if s["state"] == "starting":
         change(s, "working")
     s.setdefault("since", time.time())
@@ -453,7 +458,7 @@ def open_session(s):
                 return
         time.sleep(0.5)
     notify(f'{s["name"]} needs you', "Claude has not started working yet, look at its tab")
-    print(f'"{s["name"]}" is open in herdr tab {s["place"]["tab"]} but has not started working. '
+    print(f'"{s["name"]}" is open in herdr tab {s["place"]["tab"]}, repo {s["repo"]}, but has not started working. '
           "Claude may ask there whether to trust the folder. Tell the operator.")
 
 
@@ -474,11 +479,12 @@ def start(args, options, me):
     brief = sys.stdin.read() if args.brief == "-" else pathlib.Path(args.brief).read_text()
     if not brief.strip():
         sys.exit("The brief is empty.")
-    repo = os.path.realpath(git(args.repo, "rev-parse", "--show-toplevel") or args.repo)
     with State() as data:
         owner = data["sessions"].get(me)
         if not owner:
             sys.exit("This session is not recorded yet. Is the plugin enabled in it?")
+        folder = args.repo or owner["folder"]  # not the current folder: Claude may have changed to another repo to look around
+        repo = os.path.realpath(git(folder, "rev-parse", "--show-toplevel") or folder)
         for x in data["sessions"].values():
             if x["name"] == args.name and x["state"] not in ("closed", "ended"):
                 sys.exit(f'There is already a session "{args.name}" ({x["state"]}). Use it, close it or choose another name.')
@@ -499,7 +505,7 @@ def start(args, options, me):
         if parked:
             log("limit", s)
             top, line = chain(data, s)[-1], show_chain(data, s)
-            text = (f'"{s["name"]}" is parked: it would be level {s["depth"]} and the limit is {limit}. The chain:\n{line}\n')
+            text = (f'"{s["name"]}" for {repo} is parked: it would be level {s["depth"]} and the limit is {limit}. The chain:\n{line}\n')
             if top["id"] != me:
                 tell(data, top["id"], s, text + f"Ask the operator what to do. To see why the chain got this deep, run in the "
                      f"background: {sys.argv[0]} investigate {s['name']}\nThe operator can raise the limit ({sys.argv[0]} limit N), "
@@ -810,7 +816,7 @@ def main(args):
     one.add_argument("name")
     one.add_argument("--why", required=True)
     one.add_argument("--brief", required=True)
-    one.add_argument("--repo", default=".")
+    one.add_argument("--repo")
     one.add_argument("--branch")
     one.add_argument("--base")
     commands.add_parser("tree")

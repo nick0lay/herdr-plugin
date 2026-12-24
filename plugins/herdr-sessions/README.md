@@ -28,7 +28,7 @@ What Claude runs for that, and what you can run too:
 
 | Command | |
 |---|---|
-| `start NAME --why TEXT --brief FILE` | New tab in the repo's space. `--repo PATH` uses the space of another repo, `--branch NAME` makes a herdr worktree there, `--base REF` builds on another branch, `-- OPTIONS` go to Claude |
+| `start NAME --why TEXT --brief FILE` | New tab in the space of the repo that the calling session was started in, whatever the current folder is. `--repo PATH` uses the space of another repo, `--branch NAME` makes a herdr worktree there, `--base REF` builds on another branch, `-- OPTIONS` go to Claude |
 | `tree` | Who started whom, why, and what each session does now |
 | `close NAME` | Close a finished session. Refuses if its result wasn't read or changes aren't committed. Branches are kept |
 | `resume NAME` | Open a session again after it died |

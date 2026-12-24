@@ -2,6 +2,7 @@
 import json
 import os
 import pathlib
+import shutil
 import subprocess
 import tempfile
 import time
@@ -98,6 +99,40 @@ class Test(unittest.TestCase):
         log = (self.home / "herdr.log").read_text()
         self.assertIn(f"worktree create --cwd {target.resolve()} --branch feature", log)
         self.assertNotIn("tab create", log)
+
+    def repo(self, name):
+        subprocess.run(["git", "init", "-q", self.home / name], check=True)
+        return (self.home / name).resolve()
+
+    def test_start_uses_the_repo_of_the_session_and_not_the_current_folder(self):
+        api, web = self.repo("shop-api"), self.repo("shop-web")
+        self.live("boss")
+        # After a `cd` and a compaction the `cwd` of the start hook is the other repo. Seen with Claude Code 2.1.358.
+        self.hook("boss", "start", {"CLAUDE_PROJECT_DIR": str(api)}, source="startup", cwd=str(api))
+        self.hook("boss", "start", {"CLAUDE_PROJECT_DIR": str(api)}, source="compact", cwd=str(web))
+        self.start_kid("boss", "fix", "--branch", "feature", "--brief", "../brief.md", cwd=web)
+        self.start_kid("boss", "talk", "--brief", "../brief.md", cwd=web)
+        log = (self.home / "herdr.log").read_text()
+        self.assertIn(f"worktree create --cwd {api} --branch feature", log)
+        self.assertIn(f"workspace create --cwd {api} ", log)
+        self.assertNotIn(str(web), log)
+
+    def test_relative_repo_is_read_from_the_current_folder(self):
+        api, web = self.repo("shop-api"), self.repo("shop-web")
+        self.live("boss")
+        self.hook("boss", "start", {"CLAUDE_PROJECT_DIR": str(api)}, source="startup", cwd=str(api))
+        self.start_kid("boss", "fix", "--branch", "feature", "--brief", "../brief.md", "--repo", ".", cwd=web)
+        self.assertIn(f"worktree create --cwd {web} --branch feature", (self.home / "herdr.log").read_text())
+
+    def test_session_in_a_worktree_starts_from_that_worktree(self):
+        api, tree = self.repo("shop-api"), self.home.resolve() / "tree"
+        git = ["git", "-C", api, "-c", "user.name=Barista", "-c", "user.email=barista@example.com"]
+        subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", "Open the shop"], check=True)
+        subprocess.run([*git, "worktree", "add", "-q", "-b", "other", tree], check=True)
+        self.live("boss")
+        self.hook("boss", "start", {"CLAUDE_PROJECT_DIR": str(tree)}, source="startup", cwd=str(tree))
+        self.start_kid("boss", "fix", "--branch", "feature")
+        self.assertIn(f"worktree create --cwd {tree} --branch feature", (self.home / "herdr.log").read_text())
 
     # --- waking the owner ---
 
@@ -209,10 +244,10 @@ class Test(unittest.TestCase):
 
     # --- start, limit, close, restart ---
 
-    def start_kid(self, who="boss", name="fix", *more, env=None):
+    def start_kid(self, who="boss", name="fix", *more, env=None, cwd=None):
         """`start`, with the first hook of the new session played by us."""
         command = subprocess.Popen([SCRIPT, "start", name, "--why", "Grinder is broken", "--brief", "brief.md", *more], text=True,
-                                   stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=self.env(who, **(env or {})), cwd=self.home)
+                                   stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=self.env(who, **(env or {})), cwd=cwd or self.home)
         new = None
         while command.poll() is None and not new:
             new = next((s["id"] for s in self.state()["sessions"].values() if s["name"] == name and s["state"] == "starting"), None)
@@ -375,6 +410,21 @@ class Test(unittest.TestCase):
         self.family()
         out = self.run_as("boss", "tree").stdout
         self.assertRegex(out, r"boss: .*you.*\n  kid: working")
+
+    def test_forbidden_ps_is_one_clear_line(self):
+        self.family()
+        before = self.state()
+        (self.home / "ps").write_text("#!/bin/bash\n")
+        (self.home / "ps").chmod(0o644)  # Python then gets the PermissionError that the Bash sandbox gives
+        tools = self.home / "tools"
+        tools.mkdir()
+        for name in ("env", "python3", "git"):
+            (tools / name).symlink_to(shutil.which(name))
+        for command in (["tree"], ["resume", "kid"]):
+            run = self.run_as("boss", *command, PATH=f"{self.home}:{tools}")
+            self.assertEqual((run.returncode, run.stdout), (1, ""))
+            self.assertRegex(run.stderr, r"^[^\n]*\bps\b[^\n]*sandbox[^\n]*doctor[^\n]*\n$")
+        self.assertEqual(self.state(), before)
 
 
 if __name__ == "__main__":

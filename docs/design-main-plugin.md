@@ -230,8 +230,22 @@ Found on the way:
   unasked, believed the stand-in's missing herdr and started nothing. With "only when" it was 0 of 13, all passed.
 - `claude plugin list --json` says for the folder it runs in what is on. A plugin has an entry for each project
   that installed it, also with other versions, so the entry has to match the project.
-- Open: `start` without `--repo` uses the current folder. In one run Claude had changed to the other repo to look
-  around and started the session there.
+- `start` without `--repo` used the current folder. In one run Claude had changed to the other repo to look around
+  and started the session there. Fixed in 0.3.1: it uses the repo in which the calling session was started.
+
+The hooks get two folders. Which one can be trusted, seen with real sessions that had changed from `shop-api` to
+`shop-web` with `cd`:
+
+| `SessionStart` after | `cwd` | `CLAUDE_PROJECT_DIR` |
+|---|---|---|
+| Start | `shop-api` | `shop-api` |
+| Compaction | **`shop-web`** | `shop-api` |
+| `/clear` | `shop-api` | `shop-api` |
+| Resume | `shop-api` | `shop-api` |
+
+In all other hooks `cwd` moves with the `cd` at once. So the recorded folder is `CLAUDE_PROJECT_DIR`. For a session
+started in a worktree that is the worktree. For one that enters a worktree later with `EnterWorktree` it stays the
+folder where the session was started; `--repo .` then means the worktree.
 
 ### Found already
 
