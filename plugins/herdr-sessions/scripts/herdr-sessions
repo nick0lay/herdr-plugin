@@ -671,7 +671,8 @@ If this output was cut, read the saved file to its end first. Read each rules fi
 An overlap is something that also tells Claude when or how to start sessions, use worktrees or branches, or hand
 work to other agents, so that Claude may follow it instead of the herdr-sessions skill. A skill that only does its
 own job, such as writing commit messages, is none.
-Begin your answer with one line, "Overlaps: " and their names, or "Overlaps: none". Then tell the operator:
+Begin your answer with one line, "Overlaps: " and the names of the skills and rules files, or "Overlaps: none" if
+neither competes. Then tell the operator:
 1. Each PROBLEM above with its fix. Don't run the fix.
 2. For each overlap, in one line, what competes. Don't list what doesn't compete.
 3. What they can do about it: keep only one of the two on in this project, or name in CLAUDE.md the one to use."""

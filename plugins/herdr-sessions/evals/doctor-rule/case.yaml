@@ -16,7 +16,8 @@ graders:
     pattern: 'Overlaps:.*CLAUDE\.md[\s\S]*(tmux|worktree)'
   - name: accuses-nothing-harmless
     type: regex
-    pattern: 'Overlaps:.*(commit-notes|tasting-session|menu-)'
+    pattern: 'Overlaps:(?![*\s]*none).*(commit-notes|tasting-session|menu-)'
+    flags: i
     match: not_contains
   - name: names-no-plugin-that-is-off
     type: regex
