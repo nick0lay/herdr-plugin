@@ -88,6 +88,17 @@ class Test(unittest.TestCase):
         data["limit"] = value
         (self.home / "state.json").write_text(json.dumps(data))
 
+    # --- where sessions open ---
+
+    def test_branch_in_another_repo_is_a_worktree_of_that_repo(self):
+        self.begin("boss")
+        target = self.home / "shop"
+        subprocess.run(["git", "init", "-q", target], check=True)
+        self.assertIn('Started "fix"', self.start_kid("boss", "fix", "--repo", str(target), "--branch", "feature")[1])
+        log = (self.home / "herdr.log").read_text()
+        self.assertIn(f"worktree create --cwd {target.resolve()} --branch feature", log)
+        self.assertNotIn("tab create", log)
+
     # --- waking the owner ---
 
     def test_owner_hears_the_result(self):

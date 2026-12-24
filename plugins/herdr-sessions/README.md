@@ -19,11 +19,16 @@ Just ask: "Do task 1 in its own session, and when it's done, task 4 on top of it
 starts the first session, ends its turn, is woken with the result, checks it and starts the
 second one.
 
+It also works across repos. From a home repo where you control other projects, ask: "Add a
+sold-out flag in `../shop-api`." The session that does it gets a herdr worktree of `shop-api`,
+shown under the `shop-api` space. herdr opens that space if it wasn't open. Your home repo and
+the main checkout of `shop-api` are not touched, and the result comes back to you.
+
 What Claude runs for that, and what you can run too:
 
 | Command | |
 |---|---|
-| `start NAME --why TEXT --brief FILE` | New tab in the repo's space. `--branch NAME` makes a worktree, `--base REF` builds on another branch, `--repo PATH` goes to another repo, `-- OPTIONS` go to Claude |
+| `start NAME --why TEXT --brief FILE` | New tab in the repo's space. `--repo PATH` uses the space of another repo, `--branch NAME` makes a herdr worktree there, `--base REF` builds on another branch, `-- OPTIONS` go to Claude |
 | `tree` | Who started whom, why, and what each session does now |
 | `close NAME` | Close a finished session. Refuses if its result wasn't read or changes aren't committed. Branches are kept |
 | `resume NAME` | Open a session again after it died |

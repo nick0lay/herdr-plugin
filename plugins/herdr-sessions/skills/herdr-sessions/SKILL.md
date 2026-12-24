@@ -9,7 +9,7 @@ Only need an answer, such as a summary of many files? Use a sub-agent. Is the ta
 
 Run `${CLAUDE_PLUGIN_ROOT}/scripts/herdr-sessions`:
 
-- `start NAME --why "one sentence" --brief FILE` hands over work. Add `--branch NAME` when code will change (own worktree; `--base REF` to build on another branch) and `--repo PATH` for another repo. `--brief -` reads the brief from standard input. The session sees only the brief: goal, what is known, what "done" means.
+- `start NAME --why "one sentence" --brief FILE` hands over work. Add `--repo PATH` when the work belongs to another repo: the session opens in that repo's herdr space, not in yours. Add `--branch NAME` when code will change: the session gets its own herdr worktree in the space of that repo (`--base REF` to build on another branch). `--brief -` reads the brief from standard input. The session sees only the brief: goal, what is known, what "done" means.
 - `tree` shows who started whom and what each one does.
 - `close NAME` when you have checked its result. The branch is kept.
 
