@@ -2,6 +2,7 @@
 import json
 import os
 import pathlib
+import shutil
 import signal
 import subprocess
 import tempfile
@@ -28,9 +29,9 @@ class QueueTest(unittest.TestCase):
             self.sessions[name] = p
         return self.sessions[name]
 
-    def start(self, session, *args):
+    def start(self, session, *args, **more):
         env = {**os.environ, "RESOURCE_QUEUE_HOME": str(self.home),
-               "CLAUDE_CODE_SESSION_ID": session, "CLAUDE_PID": str(self.session(session).pid)}
+               "CLAUDE_CODE_SESSION_ID": session, "CLAUDE_PID": str(self.session(session).pid), **more}
         p = subprocess.Popen([QUEUE, *args], env=env, cwd=self.project, text=True,
                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         self.addCleanup(lambda: (p.poll() is None and p.kill(), p.wait(), p.stdout.close()))
@@ -45,8 +46,8 @@ class QueueTest(unittest.TestCase):
         p.stdin.close()
         return p
 
-    def run_queue(self, session, *args):
-        p = self.start(session, *args)
+    def run_queue(self, session, *args, **more):
+        p = self.start(session, *args, **more)
         out, _ = p.communicate(timeout=10)
         return p.returncode, out
 
@@ -169,6 +170,30 @@ class QueueTest(unittest.TestCase):
         self.assertEqual(old.wait(timeout=5), 0)
         self.wait_in_line("b")
         self.assertEqual(new.wait(timeout=5), 2)
+
+    def assert_one_clear_line(self, result):
+        code, out = result
+        self.assertEqual(code, 1, out)
+        self.assertRegex(out, r"^Nothing changed and you got no turn[^\n]*sandbox[^\n]*\n$")
+
+    def test_forbidden_ps_is_one_clear_line(self):
+        self.run_queue("a", "take", "shop")
+        before = (self.home / "shop.json").read_text()
+        tools = self.project / "tools"
+        tools.mkdir()
+        (tools / "ps").write_text("#!/bin/bash\n")
+        (tools / "ps").chmod(0o644)  # Python then gets the PermissionError that the Bash sandbox gives
+        for name in ("env", "python3"):
+            (tools / name).symlink_to(shutil.which(name))
+        for command in (["take", "shop"], ["release", "shop"], ["list"]):
+            self.assert_one_clear_line(self.run_queue("b", *command, PATH=str(tools)))
+        self.assertEqual((self.home / "shop.json").read_text(), before)
+
+    def test_forbidden_queue_files_are_one_clear_line(self):
+        self.run_queue("a", "take", "shop")
+        (self.home / "shop.lock").chmod(0o400)
+        for command in (["take", "shop"], ["release", "shop"], ["list"]):
+            self.assert_one_clear_line(self.run_queue("b", *command))
 
     def test_bad_name_shows_help(self):
         code, out = self.run_queue("a", "take", "../evil")

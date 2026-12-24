@@ -36,6 +36,8 @@ machine and kept in `~/.local/state/resource-queue`.
 - One slot per resource.
 - A session that hangs inside a turn, for example on a permission dialog, can't be reminded. `list` shows how long it has held the resource.
 - It is an agreement between sessions, not a lock on the service itself.
+- Claude Code's Bash sandbox forbids `ps` and writing the queue. `resource-queue` then says so in one line and gives
+  no turn. Claude runs it outside the sandbox where that is allowed, or asks you to turn the sandbox off with `/sandbox`.
 - Subagents count as their session, so they don't wait for each other.
 
 ## Tests

@@ -166,7 +166,7 @@ def remind(session):
                 elif time.time() - idle_since >= REMIND_SECONDS and any(alive(w["waiter"]) for w in state["waiting"]):
                     print(f"You still hold {name} and another session waits for it. If you are done, release it. "
                           "If you still use it, carry on. If you are stuck on something only a human can do, "
-                          "such as a login, tell your manager session, or the user if you have none, "
+                          "such as a login, tell the session that started you, or the user if none did, "
                           f"what is needed and that {name} is blocked.", file=sys.stderr)
                     sys.exit(2)
 
@@ -190,4 +190,8 @@ def main(args):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1:])
+    try:
+        main(sys.argv[1:])
+    except PermissionError as error:
+        sys.exit(f"Nothing changed and you got no turn: {error}. Claude Code's Bash sandbox forbids this. "
+                 "Run the command outside the sandbox, or ask the user to turn it off for this project with /sandbox.")
