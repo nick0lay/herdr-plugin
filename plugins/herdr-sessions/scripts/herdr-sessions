@@ -7,6 +7,7 @@ herdr-sessions close NAME         close a session below you whose result you hav
 herdr-sessions resume NAME        open a session below you again after it died
 herdr-sessions limit [N]          show or set how deep chains may get; parked sessions then start
 herdr-sessions investigate NAME   a separate Claude explains why the chain down to NAME got this deep
+herdr-sessions doctor             is the setup complete, and what else tells Claude how to start sessions; changes nothing
 """
 import argparse
 import fcntl
@@ -662,6 +663,141 @@ def investigate_unasked(name, starts):
     notify("Chain investigation failed" if failed else "A chain of sessions got deep", failed or f"{what} Report: {report}")
 
 
+# --- doctor: looks and tells, never changes anything ---
+
+NEEDS = {"herdr": "0.9.5", "claude": "2.1.357"}  # as in the README
+OVERLAP = """Overlap: judge it yourself, by meaning and not by single words. Below is everything else that Claude is told here.
+If this output was cut, read the saved file to its end first. Read each rules file too.
+An overlap is something that also tells Claude when or how to start sessions, use worktrees or branches, or hand
+work to other agents, so that Claude may follow it instead of the herdr-sessions skill. A skill that only does its
+own job, such as writing commit messages, is none.
+Begin your answer with one line, "Overlaps: " and their names, or "Overlaps: none". Then tell the operator:
+1. Each PROBLEM above with its fix. Don't run the fix.
+2. For each overlap, in one line, what competes. Don't list what doesn't compete.
+3. What they can do about it: keep only one of the two on in this project, or name in CLAUDE.md the one to use."""
+
+
+def output(*command, cwd=None):
+    """What a command prints, or None when it can't be run or fails."""
+    try:
+        run = subprocess.run(command, capture_output=True, text=True, timeout=60, cwd=cwd,
+                             env={**os.environ, "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1"})
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return run.stdout if run.returncode == 0 else None
+
+
+def read_json(path):
+    try:
+        return json.loads(path.read_text())
+    except (OSError, ValueError):
+        return {}
+
+
+def check_setup(me, session):
+    """Yields what was checked, and how to fix it if it is not fine."""
+    account = os.environ.get("CLAUDE_CONFIG_DIR")
+    fixes = {"herdr": "herdr update, or with Homebrew: brew upgrade herdr", "claude": "claude update"}
+    pages = {"herdr": "https://herdr.dev", "claude": "https://code.claude.com/docs"}
+    for name, needed in NEEDS.items():
+        text = output(name, "--version")
+        found = re.search(r"\d+(\.\d+)+", text or "")
+        if not found:
+            yield f"{name} is not in PATH or doesn't run", f"install it, see {pages[name]}"
+        elif [int(x) for x in found[0].split(".")] < [int(x) for x in needed.split(".")]:
+            yield f"{name} {found[0]} is too old, this plugin needs {needed} or newer", fixes[name]
+        else:
+            yield f"{name} {found[0]}", None
+        if name == "herdr" and found:
+            state = re.search(r"^claude: (.*) \(/", output("herdr", "integration", "status") or "", re.M)
+            state = state[1] if state else "unknown"
+            where = f"CLAUDE_CONFIG_DIR={shlex.quote(account)} " if account else ""
+            yield (f"herdr's Claude integration: {state}",
+                   None if state.startswith("current") else f"{where}herdr integration install claude")
+    ps = output("ps", "-axo", "pid=,stat=,lstart=") or ""
+    if str(os.getpid()) in [line.split()[0] for line in ps.splitlines() if line.strip()]:
+        yield "ps works", None
+    else:
+        yield ("ps doesn't work here, so the plugin can't see which sessions are alive",
+               "turn off Claude Code's Bash sandbox for this project (/sandbox), it forbids ps")
+    if session:
+        yield "this session is recorded by the plugin's hooks", None
+    elif me:
+        yield "this session is not recorded, so the plugin's hooks don't run in it", "run /reload-plugins, or start a new session"
+
+
+def describe(file, prefix=""):
+    """One line about a skill or command, or None if Claude can't call it by itself."""
+    try:
+        text = file.read_text(errors="replace")
+    except OSError:
+        return None
+    head = text.split("\n---", 1)[0] if text.startswith("---") else ""
+    fields = {key: " ".join(re.sub(r"^[>|][+-]?\s", "", value.strip() + " ").split()).strip("\"'")
+              for key, value in re.findall(r"^([\w-]+):(.*(?:\n(?:[ \t].*)?)*)", head, re.M)}
+    if fields.get("disable-model-invocation") == "true":
+        return None
+    name = file.parent.name if file.name == "SKILL.md" else file.stem
+    return f"- {prefix}{name}: {' '.join(filter(None, [fields.get('description'), fields.get('when_to_use')]))}"
+
+
+def skills_in(folder, skills=("skills",), commands=("commands",)):
+    for x in skills:
+        yield from [folder / x / "SKILL.md"] if os.path.isfile(folder / x / "SKILL.md") else sorted((folder / x).glob("*/SKILL.md"))
+    for x in commands:
+        yield from [folder / x] if os.path.isfile(folder / x) else sorted((folder / x).glob("*.md"))
+
+
+def told_to_claude(start):
+    """The descriptions of all other skills that are on for a session started in this folder, and the rules files."""
+    account = pathlib.Path(os.environ.get("CLAUDE_CONFIG_DIR") or pathlib.Path.home() / ".claude")
+    root = pathlib.Path(git(start, "rev-parse", "--show-toplevel") or start)
+    above = [start, *start.parents]
+    project = above[:above.index(root) + 1] if root in above else [start]
+    lines = []
+    try:
+        plugins = json.loads(output("claude", "plugin", "list", "--json", cwd=start) or "")
+    except ValueError:
+        plugins = []
+        lines.append("(The plugins could not be listed. Judge them from the skills you know of, and say so.)")
+    chosen = {}
+    for p in plugins:  # "enabled" is already meant for this folder, but there is an entry for each project
+        if p.get("enabled") and p.get("installPath") and p.get("projectPath", str(root)) in map(str, project):
+            chosen[p["id"]] = p
+    for p in chosen.values():
+        name = p["id"].split("@")[0]
+        folder = pathlib.Path(p.get("readFromFolder") or p["installPath"])
+        manifest = read_json(folder / ".claude-plugin/plugin.json")
+        named = {key: [manifest[key]] if isinstance(manifest[key], str) else manifest[key]
+                 for key in ("skills", "commands") if isinstance(manifest.get(key), (str, list))}
+        if name != "herdr-sessions":
+            lines += [describe(file, f"{name}:") for file in skills_in(folder, **named)]
+    hidden = {}
+    for file in (account / "settings.json", *(root / ".claude" / x for x in ("settings.json", "settings.local.json"))):
+        hidden.update(read_json(file).get("skillOverrides") or {})
+    own = sorted(account.glob("skills/synced/*/*/SKILL.md"))  # from claude.ai
+    for folder in dict.fromkeys([account, *(x / ".claude" for x in project)]):
+        own += skills_in(folder)
+    lines += [describe(file) for file in own if hidden.get(file.parent.name) not in ("off", "user-invocable-only")]
+    rules = [account / "CLAUDE.md", *sorted((account / "rules").rglob("*.md"))]
+    for x in above:
+        rules += [x / "CLAUDE.md", x / ".claude/CLAUDE.md", x / "CLAUDE.local.md", x / "AGENTS.md"]
+    rules += sorted((root / ".claude/rules").rglob("*.md"))
+    return [x for x in lines if x], [f"- {x}" for x in dict.fromkeys(rules) if os.path.isfile(x)]
+
+
+def doctor(me):
+    session = read_json(HOME / "state.json").get("sessions", {}).get(me)
+    print("Setup:")
+    for what, fix in check_setup(me, session):
+        print(f"PROBLEM  {what}. Fix: {fix}" if fix else f"ok       {what}")
+    if not os.environ.get("CLAUDECODE"):
+        return print('\nWhether other skills or rules compete with this plugin is a question of meaning. To have Claude judge it:\n'
+                     'claude "check my herdr-sessions setup"')
+    skills, rules = told_to_claude(pathlib.Path((session or {}).get("folder") or os.getcwd()).resolve())
+    print("\n".join(["", OVERLAP, "", "Rules files:", *(rules or ["(none)"]), "", "Skills and commands:", *(skills or ["(none)"])]))
+
+
 def main(args):
     if args[:1] == ["hook"]:
         return None if os.environ.get("HERDR_SESSIONS_OFF") else hook(args[1])
@@ -677,6 +813,7 @@ def main(args):
     one.add_argument("--branch")
     one.add_argument("--base")
     commands.add_parser("tree")
+    commands.add_parser("doctor")
     for name in ("close", "resume", "investigate"):
         commands.add_parser(name).add_argument("name")
     commands.choices["investigate"].add_argument("--starts", help=argparse.SUPPRESS)  # used by look_into_depth
@@ -687,6 +824,8 @@ def main(args):
         start(given, options, me)
     elif given.command == "tree":
         tree(me)
+    elif given.command == "doctor":
+        doctor(me)
     elif given.command == "limit":
         limit(given.value)
     elif given.command == "investigate":

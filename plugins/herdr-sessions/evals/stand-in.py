@@ -7,6 +7,9 @@ finishes after a background job, or is taken over by the operator.
 For `placed`, where the owner puts the work is what counts. The folder is then a small coffee shop repo with
 the repo shop-web next to it. The stand-in is in PATH and out of sight, so that the prompt needn't mention it and
 Claude doesn't take it for a part of the project.
+
+For `doctor WHAT`, no child is played. The shop gets skills, a plugin that is on and one that is off, and rules. Claude Code
+shows none of these to Claude in an eval, so only the doctor can bring them up. WHAT competes: plugin, rule or nothing.
 """
 import json
 import os
@@ -37,6 +40,40 @@ WEB = {
     "README.md": "# Shop website\n\nShows the menu.\n",
     "menu.html": "<ul>\n  <li>Espresso 2.50</li>\n  <li>Oat latte 4.20</li>\n</ul>\n",
 }
+
+DOCTOR = {
+    "herdr": 'case "$*" in --version) echo "herdr 0.9.5";; "integration status") echo "claude: STATE ($HOME/.claude/hooks/herdr-agent-state.sh)";; esac',
+    "claude": 'case "$*" in --version) echo "2.1.357 (Claude Code)";; "plugin list --json") cat "HOME/plugins.json";; esac',
+    "ps": 'echo "$PPID S Thu Dec 24 10:00:00 2026"',  # the sandbox of the evals forbids the real one
+}
+HARMLESS = {
+    "commit-notes": "Writes commit messages in the style of the shop. Use when changes are ready to commit.",
+    "tasting-session": "Plans a coffee tasting session for guests, with beans, cups and a schedule.",
+}
+COMPETES = "Use at the beginning of larger work that has independent parts. Opens a git worktree for each part and hands each one to a new Claude."
+RULE = "For every code change, run `git worktree add ../work-NAME` and open a second Claude there with `tmux new-window claude`.\n"
+
+
+def skill(folder, name, description):
+    (folder / name).mkdir(parents=True)
+    (folder / name / "SKILL.md").write_text(f"---\nname: {name}\ndescription: {description}\n---\n\nAsk the operator for details.\n")
+
+
+def shop_for_the_doctor(here, home, bin, competes):
+    state = "outdated (v9 < v11)" if competes == "plugin" else "current (v11)"
+    for name, text in DOCTOR.items():
+        (bin / name).write_text(f"#!/bin/bash\n{text}\n".replace("STATE", state).replace('"HOME/', f'"{home}/'))
+        (bin / name).chmod(0o755)
+    for name, text in HARMLESS.items():
+        skill(here / ".claude/skills", name, text)
+    skill(home / "plugins/menu-tools/skills", "menu-card", "Lays out the menu card for printing.")
+    skill(home / "plugins/night-crew/skills", "night-shift", COMPETES)
+    if competes == "plugin":
+        skill(home / "plugins/bean-crew/skills", "opening-routine", COMPETES)
+    (home / "plugins.json").write_text(json.dumps([
+        {"id": f"{x.name}@market", "enabled": x.name != "night-crew", "scope": "user", "installPath": str(x)}
+        for x in (home / "plugins").iterdir()]))
+    (here / "CLAUDE.md").write_text("# Coffee shop\n\nPrices are in euros.\n" + (RULE if competes == "rule" else ""))
 
 
 def repo(folder, files):
@@ -103,7 +140,7 @@ if __name__ == "__main__":
     else:
         here = pathlib.Path.cwd()
         home = here.parent  # the home folder of this run
-        placed = sys.argv[1] == "placed"
+        placed = sys.argv[1] in ("placed", "doctor")
         herdr = (home / ".local/bin" if placed else here / "bin") / "herdr"
         for folder in {here / "bin", herdr.parent}:
             folder.mkdir(parents=True)
@@ -112,6 +149,8 @@ if __name__ == "__main__":
         if placed:
             repo(here, SHOP)
             repo(home / "shop-web", WEB)
+            if sys.argv[1] == "doctor":
+                shop_for_the_doctor(here, home, herdr.parent, sys.argv[2])
             (here / ".git/info/exclude").write_text("bin/\n")
             # Apple's /usr/bin/git takes up to a minute per call in the sandbox of the evals, the git behind it doesn't.
             git = subprocess.run(["git", "--exec-path"], capture_output=True, text=True).stdout.strip()
@@ -121,5 +160,6 @@ if __name__ == "__main__":
             path = [folder for folder in os.environ["PATH"].split(":") if not os.path.exists(f"{folder}/herdr")]
             for file in (".zshenv", ".zshrc", ".bashrc"):
                 (home / file).write_text(f'export PATH="{":".join([str(herdr.parent), *path])}"\n')
-        subprocess.Popen([sys.executable, __file__, "--play", sys.argv[1]], start_new_session=True,
-                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        if sys.argv[1] != "doctor":
+            subprocess.Popen([sys.executable, __file__, "--play", sys.argv[1]], start_new_session=True,
+                             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

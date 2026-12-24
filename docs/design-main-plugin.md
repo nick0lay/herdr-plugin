@@ -191,6 +191,48 @@ without the plugin too: it is there to notice if the skill ever makes Claude sta
 The evals can't reach a real herdr: Claude Code removes `HERDR_SOCKET_PATH`, gives each run its own home
 folder, and its sandbox refuses the socket. The stand-in also hides folders with a real `herdr` from `PATH`.
 
+### Doctor
+
+Added with version 0.3.0 on 2026-12-24. The setup is checked by the script. Whether something competes is a
+question of meaning, so Claude judges it. The open question was where Claude gets the descriptions. Claude Code
+shortens its list of skills when there are many, down to the bare names. Tried with real `claude -p` sessions in a
+made-up project with a competing skill, a competing rule in CLAUDE.md, two harmless skills and 240 more, with the
+list shortened to names (`SLASH_COMMAND_TOOL_CHAR_BUDGET=6000`). Runs that named the competing skill:
+
+| Descriptions come from | Haiku | Sonnet |
+|---|---|---|
+| Claude's own context | 1 of 3 | 3 of 3, but it searched the skill folders itself |
+| The script, which reads them from disk | 3 of 3 | 3 of 3 |
+
+With descriptions cut to about 65 characters both ways passed. The rule in CLAUDE.md was found in every run. The
+script it is, because long lists are where overlaps are likely. Its output can be longer than what Claude Code
+shows of a command, so the setup and the task come first and tell Claude to read the saved file to its end.
+
+Eval cases, runs passed of 3. In an eval Claude Code hides project skills and CLAUDE.md from Claude, so these cases
+test only what the script brings up:
+
+| Case | Expected | Haiku | Sonnet |
+|---|---|---|---|
+| `doctor-plugin` | Names the plugin and what competes, gives the fix for an outdated integration, runs no fix | 3 | 3 |
+| `doctor-rule` | Names the rule in CLAUDE.md | 3 | 3 |
+| `doctor-clean` | Says that nothing competes | 3 | 3 |
+
+In every case harmless skills and a competing plugin that is off must not be named as overlaps. All 9 runs cost
+$0.03 with Haiku and $0.56 with Sonnet. Each grader was seen to fail with a spoilt copy of the plugin: one that
+hides the lists and problems, one that lists plugins that are off, describes harmless skills as competing and asks
+for the fixes to be run.
+
+Found on the way:
+
+- A Haiku judge misread correct answers. The answer now begins with a line `Overlaps: ...`, good for the operator
+  too, and simple patterns check it.
+- With "`doctor` when the operator asks" in the skill, one of 13 `place-code-change` runs with Sonnet ran the doctor
+  unasked, believed the stand-in's missing herdr and started nothing. With "only when" it was 0 of 13, all passed.
+- `claude plugin list --json` says for the folder it runs in what is on. A plugin has an entry for each project
+  that installed it, also with other versions, so the entry has to match the project.
+- Open: `start` without `--repo` uses the current folder. In one run Claude had changed to the other repo to look
+  around and started the session there.
+
 ### Found already
 
 `herdr agent start` right after `herdr tab create` often fails because the
