@@ -1,30 +1,113 @@
 <!doctype html>
 <html lang="en">
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Coffee shop</title>
-<h1>Order a coffee</h1>
-<ul id="menu"></ul>
-<p id="status" role="status"></p>
-<script>
-  const api = "http://localhost:8642";
-  const say = (text) => { document.querySelector("#status").textContent = text; };
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Coffee Shop</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="shop">
+  <header>
+    <p class="brand">Coffee Shop</p>
+    <h1>What can we get you?</h1>
+    <p>Order here, then pick it up at the counter.</p>
+  </header>
 
-  async function order(drink) {
-    const response = await fetch(`${api}/orders`, { method: "POST", body: JSON.stringify({ drink }) });
-    const body = await response.json();
-    say(response.ok ? `Order ${body.id}: ${body.drink}` : body.error);
-  }
+  <main>
+    <ul id="menu" class="menu" aria-label="Menu"></ul>
+    <section id="closed" class="closed" hidden>
+      <h2>The shop is closed</h2>
+      <p>We can't take orders right now. The menu comes back when the shop opens.</p>
+      <button id="retry">Check again</button>
+    </section>
+  </main>
 
-  fetch(`${api}/menu`).then((r) => r.json()).then((menu) => {
-    for (const { drink, price } of menu) {
-      const button = document.createElement("button");
-      button.textContent = `${drink} ${price.toFixed(2)}`;
-      button.onclick = () => order(drink);
-      const item = document.createElement("li");
-      item.append(button);
-      document.querySelector("#menu").append(item);
+  <footer><a href="admin.html">Staff login</a></footer>
+  <p id="status" class="status" role="status"></p>
+
+  <script src="shop.js"></script>
+  <script>
+    // How each cup is drawn: its size, and what is in it from the bottom up.
+    const CUPS = {
+      "espresso": { about: "Short and strong", width: 62, height: 50, layers: [["coffee", 0.68], ["crema", 0.12]] },
+      "flat-white": { about: "Double shot, silky milk", width: 104, height: 78, layers: [["coffee", 0.34], ["milk", 0.46], ["foam", 0.07]] },
+      "cappuccino": { about: "Equal parts coffee, milk and foam", width: 124, height: 88, layers: [["coffee", 0.29], ["milk", 0.29], ["foam", 0.29]] },
+    };
+    const PLAIN_CUP = { about: "", width: 100, height: 78, layers: [["coffee", 0.8]] };
+
+    function drawCup(drink, { width, height, layers }) {
+      const left = 100 - width / 2, top = 120 - height, inset = width * 0.14;
+      const shape = `M${left} ${top} h${width} l${-inset} ${height - 10} q-2 10 -12 10 h${-(width - 2 * inset - 24)} q-10 0 -12 -10 z`;
+      let level = 120;
+      const fill = layers.map(([kind, part]) => {
+        level -= part * height;
+        return `<rect class="${kind}" x="${left}" y="${level}" width="${width}" height="${part * height + 0.5}"/>`;
+      }).join("");
+      return `<svg viewBox="0 20 200 112" aria-hidden="true">
+        <clipPath id="cup-${drink}"><path d="${shape}"/></clipPath>
+        <path class="line" d="M${left + width - 4} ${top + height * 0.2} q${width * 0.3} 0 ${width * 0.24} ${height * 0.26} q-4 ${height * 0.22} ${-width * 0.32} ${height * 0.2}"/>
+        <path class="inside" d="${shape}"/>
+        <g clip-path="url(#cup-${drink})">${fill}</g>
+        <path class="line" d="${shape}"/>
+        <path class="line" d="M${left - 14} 126 h${width + 28}"/>
+      </svg>`;
     }
-  }).catch(() => say("The shop is closed."));
-</script>
+
+    function say(text, kind) {
+      $("#status").textContent = text;
+      $("#status").className = `status ${kind}`;
+    }
+
+    function showOpen(open) {
+      $("#menu").hidden = !open;
+      $("#closed").hidden = open;
+    }
+
+    async function order(drink, button) {
+      button.disabled = true;
+      try {
+        const { ok, body } = await call("/orders", { method: "POST", body: JSON.stringify({ drink }) });
+        if (ok) say(`Order ${body.id} is in: ${drinkName(body.drink)}, ${money(body.price)}. Pick it up at the counter.`, "good");
+        else say(`Not ordered: ${body.error}.`, "bad");
+      } catch {
+        showOpen(false);
+        say(`We lost contact with the shop. Your ${drinkName(drink).toLowerCase()} was probably not ordered.`, "bad");
+      }
+      button.disabled = false;
+    }
+
+    function menuItem({ drink, price }) {
+      const cup = CUPS[drink] ?? PLAIN_CUP;
+      const picture = el("div");
+      picture.className = "cup";
+      picture.innerHTML = drawCup(drink, cup);
+      const about = el("p", cup.about);
+      const cost = el("p", money(price));
+      cost.className = "price";
+      const button = el("button", "Order");
+      button.setAttribute("aria-label", `Order ${drinkName(drink)}`);
+      button.onclick = () => order(drink, button);
+      const text = el("div", el("h2", drinkName(drink)), about);
+      text.className = "about";
+      return el("li", picture, text, cost, button);
+    }
+
+    async function loadMenu() {
+      $("#retry").disabled = true;
+      try {
+        const { body } = await call("/menu");
+        $("#menu").replaceChildren(...body.map(menuItem));
+        showOpen(true);
+        say("", "");
+      } catch {
+        showOpen(false);
+      }
+      $("#retry").disabled = false;
+    }
+
+    $("#retry").onclick = loadMenu;
+    loadMenu();
+  </script>
+</body>
 </html>

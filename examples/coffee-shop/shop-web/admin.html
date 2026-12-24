@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Admin, Coffee Shop</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="admin">
+  <header>
+    <p class="brand">Coffee Shop</p>
+    <nav><a href="index.html">Shop page</a> <button id="logout" class="quiet" hidden>Log out</button></nav>
+  </header>
+
+  <main>
+    <form id="login" class="login">
+      <h1>Staff login</h1>
+      <label>User name <input name="user" autocomplete="username" autocapitalize="none" required></label>
+      <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
+      <button>Log in</button>
+      <p id="login-error" class="error" role="alert"></p>
+    </form>
+
+    <div id="panel" hidden>
+      <div class="title">
+        <h1>Today</h1>
+        <button id="new-day">Open a new day</button>
+      </div>
+      <p id="notice" class="notice" role="status"></p>
+      <div class="columns">
+        <section>
+          <h2>Stock</h2>
+          <table>
+            <thead><tr><th>Drink</th><th class="number">Sold</th><th class="number">Left</th><th></th></tr></thead>
+            <tbody id="stock"></tbody>
+          </table>
+        </section>
+        <section>
+          <h2>Orders</h2>
+          <table id="orders-table">
+            <thead><tr><th>Order</th><th>Drink</th><th class="number">Price</th></tr></thead>
+            <tbody id="orders"></tbody>
+          </table>
+          <p id="no-orders">No orders yet. They show up here as customers order.</p>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <dialog id="confirm" aria-labelledby="confirm-title">
+    <form method="dialog">
+      <h2 id="confirm-title">Open a new day?</h2>
+      <p>This clears today's orders and fills up the stock. It can't be undone.</p>
+      <button value="yes">Open a new day</button>
+      <button value="no" class="quiet" autofocus>Cancel</button>
+    </form>
+  </dialog>
+
+  <script src="shop.js"></script>
+  <script>
+    const REFRESH_MS = 3000;
+    const UNREACHABLE = "Can't reach the shop. Start shop-api.";
+    let token = sessionStorage.getItem("token");
+
+    function setToken(value) {
+      token = value;
+      if (value) sessionStorage.setItem("token", value);
+      else sessionStorage.removeItem("token");
+      $("#login").hidden = Boolean(value);
+      $("#panel").hidden = $("#logout").hidden = !value;
+    }
+
+    function notice(text, bad = false) {
+      if ($("#notice").textContent !== text) $("#notice").textContent = text;
+      $("#notice").classList.toggle("error", bad);
+    }
+
+    function logOut(reason = "") {
+      setToken(null);
+      notice("");
+      $("#login-error").textContent = reason;
+      $("#confirm").close();
+    }
+
+    // Call an admin path. Returns the body, or null after telling the user what went wrong.
+    async function admin(path, method = "GET") {
+      const used = token;
+      try {
+        const { ok, status, body } = await call(path, { method, headers: { Authorization: `Bearer ${used}` } });
+        if (used !== token) return null;  // logged out in the meantime
+        if (ok) return body;
+        if (status === 401) logOut("Your login has ended. Log in again.");
+        else notice(body.error, true);
+      } catch {
+        if (used === token) notice(UNREACHABLE, true);
+      }
+      return null;
+    }
+
+    function number(value) {
+      const cell = el("td", String(value));
+      cell.className = "number";
+      return cell;
+    }
+
+    function show({ opening_stock, stock, orders }) {
+      $("#stock").replaceChildren(...Object.entries(stock).map(([drink, left]) => {
+        const meter = el("meter");
+        meter.max = opening_stock;
+        meter.value = left;
+        meter.setAttribute("aria-label", `${drinkName(drink)} left`);
+        const sold = orders.filter((order) => order.drink === drink).length;
+        return el("tr", el("td", drinkName(drink)), number(sold), number(left), el("td", meter));
+      }));
+      $("#orders").replaceChildren(...orders.toReversed().map((order) =>
+        el("tr", el("td", String(order.id)), el("td", drinkName(order.drink)), number(money(order.price)))));
+      $("#orders-table").hidden = orders.length === 0;
+      $("#no-orders").hidden = orders.length > 0;
+    }
+
+    async function refresh() {
+      const day = await admin("/admin/day");
+      if (!day) return;
+      show(day);
+      if ($("#notice").classList.contains("error")) notice("");
+    }
+
+    $("#login").onsubmit = async (event) => {
+      event.preventDefault();
+      const form = event.target;
+      $("#login-error").textContent = "";
+      try {
+        const { ok, body } = await call("/login", {
+          method: "POST",
+          body: JSON.stringify({ user: form.user.value, password: form.password.value }),
+        });
+        if (!ok) { $("#login-error").textContent = `Not logged in: ${body.error}.`; return; }
+        form.reset();
+        setToken(body.token);
+        refresh();
+      } catch {
+        $("#login-error").textContent = UNREACHABLE;
+      }
+    };
+
+    $("#logout").onclick = () => logOut();
+    $("#new-day").onclick = () => { $("#confirm").returnValue = ""; $("#confirm").showModal(); };
+    $("#confirm").onclose = async () => {
+      if ($("#confirm").returnValue !== "yes" || !token) return;
+      if (await admin("/admin/open", "POST")) {
+        notice("The shop is open for a new day.");
+        refresh();
+      }
+    };
+
+    setToken(token);
+    if (token) refresh();
+    setInterval(() => { if (token) refresh(); }, REFRESH_MS);
+  </script>
+</body>
+</html>
