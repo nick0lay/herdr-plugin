@@ -234,7 +234,7 @@ def remember(target, place):
         return len(seen) == 2
 
     if change("choices.json", edit):
-        print(f'The operator chose {place} for {pattern} in an earlier session too. Offer to always do it: rule "{pattern}" "{place}"')
+        print(f'The operator chose {place} for {pattern} in an earlier session too. Offer with the AskUserQuestion tool to always do it: rule "{pattern}" "{place}"')
 
 
 def show(text, place, wants_focus):
@@ -250,7 +250,7 @@ def show(text, place, wants_focus):
     if not inline_tool:
         place = place if place and place.startswith("external") else "external"
     elif not place:
-        print("Nothing opened yet. Ask the operator: inline or external? Then run it again with --in PLACE.")
+        print("Nothing opened yet. Ask the operator with the AskUserQuestion tool: inline or external? Then run it again with --in PLACE.")
         sys.exit(3)
     if place.startswith("external"):
         return external(target, place)

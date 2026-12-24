@@ -5,7 +5,7 @@ Ask Claude to open a file or a page, and it appears beside the conversation in t
 
 | You say | You get |
 |---|---|
-| "Open app.py at line 42" | "Inline or external?", asked once per session |
+| "Open app.py at line 42" | "Inline or external?" as options to pick from, once per session |
 | "Open app.py inline" | The [Fresh](https://github.com/sinelaw/fresh) editor on the right |
 | "Show me report.html inline" | [terminal-browser](https://terminal-browser.com), below the editor if that is open |
 | "Open it in Visual Studio Code" | That app |

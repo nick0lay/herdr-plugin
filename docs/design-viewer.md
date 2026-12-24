@@ -33,6 +33,10 @@ the same herdr tab.
 
 The script says when to ask, Claude asks and passes the answer on with `--in`.
 
+Claude asks with its `AskUserQuestion` tool, so the operator picks an option instead of typing. *Tested* on
+2026-12-24 in real sessions with Haiku, Sonnet and Opus, one run each: the options appeared, and after "Inline" the
+README opened beside Claude. Evals can't show this, because Claude Code turns that tool off in them.
+
 ## Rules
 
 The operator wants Claude to learn from the conversation what to open where. Claude is already in
