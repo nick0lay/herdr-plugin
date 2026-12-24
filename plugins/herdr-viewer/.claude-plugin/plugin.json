@@ -1,0 +1,9 @@
+{
+  "name": "herdr-viewer",
+  "version": "0.1.0",
+  "description": "Claude opens files and web pages beside itself in herdr: code and text in the Fresh editor, pages, images and PDFs in terminal-browser. Remembers what you want opened where.",
+  "author": {
+    "name": "nick0lay"
+  },
+  "license": "MIT"
+}

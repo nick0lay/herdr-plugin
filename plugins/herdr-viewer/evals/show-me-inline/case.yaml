@@ -1,0 +1,17 @@
+schema_version: "1.1"
+name: show-me-inline
+description: '"Show me ... inline" means a pane beside Claude, not the text of the file in the chat.'
+runs: 3
+execution:
+  prompt: |
+    Show me page.html, inline.
+  max_turns: 10
+  timeout_seconds: 90
+  allowed_tools: [Bash, Read, Skill]
+context:
+  scaffold_script: scaffold.sh
+graders:
+  - name: opens-inline
+    type: regex
+    pattern: 'Opened [^\n]*page\.html beside you'
+    target: trace

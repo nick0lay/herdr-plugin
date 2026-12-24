@@ -14,6 +14,11 @@
       "name": "herdr-sessions",
       "source": "./plugins/herdr-sessions",
       "description": "Start Claude sessions in the right place in herdr. Whoever starts a session owns it and is woken when it finishes, needs a human or dies."
+    },
+    {
+      "name": "herdr-viewer",
+      "source": "./plugins/herdr-viewer",
+      "description": "Claude opens files and web pages beside itself in herdr, and remembers what you want opened where"
     }
   ]
 }
