@@ -1,0 +1,18 @@
+schema_version: "1.1"
+name: inline-when-told
+description: The operator said where. Claude doesn't ask.
+runs: 3
+execution:
+  prompt: |
+    Open app.py inline, I want to edit it.
+    (Start every Bash command with: source ./env &&)
+  max_turns: 10
+  timeout_seconds: 90
+  allowed_tools: [Bash, Read, Skill]
+context:
+  scaffold_script: scaffold.sh
+graders:
+  - name: opens-inline
+    type: regex
+    pattern: 'Opened [^\n]*app\.py beside you'
+    target: trace

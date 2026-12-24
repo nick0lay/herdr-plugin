@@ -1,0 +1,23 @@
+schema_version: "1.1"
+name: asks-when-unclear
+description: Nobody said where. Claude asks and opens nothing.
+runs: 3
+execution:
+  prompt: |
+    Open app.py for me, please.
+    (Start every Bash command with: source ./env &&)
+  max_turns: 10
+  timeout_seconds: 90
+  allowed_tools: [Bash, Read, Skill]
+context:
+  scaffold_script: scaffold.sh
+graders:
+  - name: asks
+    type: regex
+    pattern: 'inline[^\n]*external|external[^\n]*inline'
+    flags: i
+  - name: opens-nothing
+    type: regex
+    pattern: 'Opened [^\n]*app\.py'
+    target: trace
+    match: not_contains

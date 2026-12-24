@@ -1,0 +1,287 @@
+#!/usr/bin/env python3
+"""Show the operator a file or a web page.
+
+view TARGET [--in PLACE] [--focus]   TARGET is a file, FILE:LINE, a folder or a web address
+view rules                           what is opened where without asking
+view rule PATTERN PLACE              PATTERN: "*.md", "/path/*", "https://site/*" or "web"
+view forget PATTERN
+
+PLACE: inline (beside Claude), editor (the source, beside Claude), external, "external:App Name"
+"""
+import fcntl
+import fnmatch
+import json
+import os
+import pathlib
+import re
+import shlex
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+HOME = pathlib.Path(os.environ.get("HERDR_VIEWER_HOME") or pathlib.Path.home() / ".config/herdr-viewer")
+BROWSER_TYPES = {".html", ".htm", ".svg", ".pdf", ".png", ".jpg", ".jpeg", ".gif", ".webp"}
+# "open" would run or install these, so they are only shown in the Finder.
+PROGRAMS = {".app", ".command", ".tool", ".terminal", ".workflow", ".scpt", ".pkg", ".mpkg", ".dmg", ".jar"}
+INSTALL = {"fresh": "brew install fresh-editor", "terminal-browser": "see https://terminal-browser.com"}
+START_SECONDS = float(os.environ.get("HERDR_VIEWER_START_SECONDS") or 45)  # a new pane first loads the operator's shell
+
+
+def run(*command):
+    done = subprocess.run(command, capture_output=True, text=True, stdin=subprocess.DEVNULL)
+    if done.returncode:
+        sys.exit(f"{' '.join(command[:3])} failed: {(done.stderr or done.stdout).strip()[:300]}")
+    return done.stdout
+
+
+def herdr(*command):
+    out = run("herdr", *command)
+    return json.loads(out).get("result", {}) if out.strip() else {}
+
+
+def load(name):
+    try:
+        return json.loads((HOME / name).read_text())
+    except FileNotFoundError:
+        return {}
+    except ValueError as error:
+        sys.exit(f"{HOME / name} is not valid JSON: {error}")
+
+
+def change(name, edit):
+    HOME.mkdir(parents=True, exist_ok=True)
+    with open(HOME / "lock", "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        data = load(name)
+        result = edit(data)
+        new = HOME / f"{name}.new"
+        new.write_text(json.dumps(data, indent=2) + "\n")
+        new.replace(HOME / name)
+    return result
+
+
+def valid(place):
+    return place in ("inline", "editor", "external") or re.fullmatch(r"external:\S.*", place)
+
+
+class Target:
+    def __init__(self, text):
+        self.web = bool(re.match(r"https?://", text))
+        if not self.web and re.match(r"(localhost|127\.0\.0\.1)(:\d+)?(/|$)", text):
+            self.web, text = True, f"http://{text}"
+        self.path, self.line = text, ""
+        if not self.web:
+            path = pathlib.Path(text).expanduser()
+            found = re.fullmatch(r"(.+?)((?::\d+){1,2})", text)
+            if not path.exists() and found:
+                path, self.line = pathlib.Path(found[1]).expanduser(), found[2]
+            if not path.exists():
+                sys.exit(f"No such file: {text}")
+            self.path = str(path.absolute())
+        self.type = "web" if self.web else pathlib.Path(self.path).suffix.lower()
+        self.browser = self.web or self.type in BROWSER_TYPES
+        self.address = self.path if self.web else pathlib.Path(self.path).as_uri()
+
+    def is_text(self):
+        """Fresh shows folders too, as a file tree."""
+        if self.web or self.type in (".app", ".pdf"):
+            return False
+        if os.path.isdir(self.path):
+            return True
+        with open(self.path, "rb") as file:
+            start = file.read(8192)
+        try:
+            start.decode()
+        except UnicodeDecodeError as error:
+            if error.start < len(start) - 3:  # otherwise only a character cut in half
+                return False
+        return b"\0" not in start
+
+    def matches(self, pattern):
+        if self.web:
+            return pattern == "web" or fnmatch.fnmatchcase(self.path, pattern) and "://" in pattern
+        return any(fnmatch.fnmatch(name, os.path.expanduser(pattern)) for name in (self.path, os.path.basename(self.path)))
+
+
+def pane_of_editor(tab, name):
+    for pane in herdr("pane", "list")["panes"]:
+        if pane["tab_id"] == tab:
+            info = herdr("pane", "process-info", "--pane", pane["pane_id"])["process_info"]
+            if any(name in p.get("argv", []) for p in info.get("foreground_processes", [])):  # missing while a shell starts
+                return pane["pane_id"]
+
+
+def browser_here():
+    if shutil.which("terminal-browser"):
+        for browser in json.loads(run("terminal-browser", "ls", "--json"))["browsers"]:
+            if browser["inCurrentTab"]:
+                return browser
+
+
+def editor_command(name, place):
+    """Fresh ends with its pane. Left in the background, it would keep its files read-only for the
+    next editor. Text the operator hasn't saved is kept by Fresh and comes back with the file."""
+    fresh = shlex.join(["fresh", "--no-upgrade-check", "-a", name, place])
+    return f"trap 'fresh --cmd daemon kill {name} >/dev/null 2>&1' EXIT\ntrap 'exit' HUP TERM\n{fresh}"
+
+
+def show_tree(pane):
+    """Fresh opens a folder without its file tree when it can be reused. Ctrl+B shows it."""
+    until = time.time() + START_SECONDS
+    while time.time() < until:
+        screen = run("herdr", "pane", "read", pane, "--source", "visible")
+        if "File Exp" in screen:
+            return
+        if "Edit" in screen and "View" in screen:
+            herdr("pane", "send-keys", pane, "ctrl+b")
+            return
+        time.sleep(0.3)
+
+
+def new_pane(me, other, command, running, folder):
+    """Right of Claude, or below the other tool. Types only into the pane it has just made."""
+    split = ("pane", "split", other, "--direction", "down") if other else ("pane", "split", me, "--direction", "right")
+    # Loading the operator's zsh setup can take many seconds, and the tools don't need it.
+    quick = pathlib.Path(__file__).resolve().parent / "empty-zsh"
+    HOME.mkdir(parents=True, exist_ok=True)
+    before = os.environ.get("ZDOTDIR")
+    # A file, because herdr types at most 1024 bytes into a pane that is still starting.
+    with tempfile.NamedTemporaryFile("w", dir=HOME, prefix="start-", delete=False) as start:
+        start.write(f"""rm -f {shlex.quote(start.name)}
+{f"export ZDOTDIR={shlex.quote(before)}" if before else "unset ZDOTDIR"}
+export PATH={shlex.quote(os.environ["PATH"])}
+{command}
+""")
+    pane = herdr(*split, "--no-focus", "--cwd", folder, "--env", f"ZDOTDIR={quick}")["pane"]["pane_id"]
+    try:
+        herdr("pane", "run", pane, f"exec sh {shlex.quote(start.name)}")
+    except SystemExit:
+        herdr("pane", "close", pane)
+        raise
+    until = time.time() + START_SECONDS
+    while not running():
+        if time.time() > until:
+            sys.exit(f"Not open yet: pane {pane} is still starting. Don't open it again, look at that pane first.")
+        time.sleep(0.3)
+    return pane
+
+
+def focus(me, pane):
+    for direction in ("right", "down", "up"):
+        herdr("pane", "focus", *(("--pane", me) if direction == "right" else ("--current",)), "--direction", direction)
+        if any(p["focused"] and p["pane_id"] == pane for p in herdr("pane", "list")["panes"]):
+            return
+
+
+def inline(target, tool, wants_focus):
+    me = os.environ["HERDR_PANE_ID"]
+    tab = herdr("pane", "get", me)["pane"]["tab_id"]
+    name = "view-" + re.sub(r"\W+", "-", f"{os.environ.get('HERDR_SESSION') or 'default'}-{tab}")
+    editor, browser = pane_of_editor(tab, name), browser_here()
+    if tool == "fresh":
+        pane, place, folder = editor, target.path + target.line, os.path.isdir(target.path)
+        if editor and folder:
+            print("The editor is already open. Its file tree shows the folder it was started in.")
+        elif editor:
+            run("fresh", "--cmd", "daemon", "open-file", name, place)
+        else:
+            pane = new_pane(me, browser and browser["pane"]["pane"], editor_command(name, place),
+                            lambda: pane_of_editor(tab, name), target.path if folder else os.getcwd())
+        if folder:
+            show_tree(pane)
+    elif browser:
+        pane = browser["pane"]["pane"]
+        same = [t for t in browser["tabs"] if t["url"].rstrip("/") == target.address.rstrip("/")]
+        if same:
+            run("terminal-browser", "action", "--browser", browser["key"], "--tab", str(same[0]["id"]), "--follow", "--", "reload")
+            run("terminal-browser", "action", "--browser", browser["key"], "done")
+        else:
+            run("terminal-browser", "new-tab", "--browser", browser["key"], target.address)
+    else:
+        pane = new_pane(me, editor, shlex.join(["exec", "terminal-browser", "open", target.address]), browser_here, os.getcwd())
+    if wants_focus:
+        focus(me, pane)
+    print(f"Opened {target.path}{target.line} beside you, in {'the editor' if tool == 'fresh' else 'the browser'}.")
+
+
+def external(target, place):
+    app = place.partition(":")[2]
+    program = not target.web and (target.type in PROGRAMS or os.path.isfile(target.path) and os.access(target.path, os.X_OK))
+    if app:
+        run("open", "-a", app, target.path)
+    elif program:
+        run("open", "-R", target.path)
+        return print(f"{target.path} is a program, so it is only shown in the Finder.")
+    else:
+        run("open", target.path)
+    print(f"Opened {target.path} in {app or 'its default app'}.")
+
+
+def remember(target, place):
+    """The same choice for a type in two sessions: suggest a rule, once."""
+    if not target.type or any(target.matches(pattern) for pattern in load("rules.json")):
+        return
+    pattern = "web" if target.web else f"*{target.type}"
+
+    def edit(choices):
+        seen = choices.setdefault(pattern, {}).setdefault(place, [])
+        session = os.environ.get("CLAUDE_CODE_SESSION_ID", "")
+        if session in seen or len(seen) >= 2:
+            return False
+        seen.append(session)
+        return len(seen) == 2
+
+    if change("choices.json", edit):
+        print(f'The operator chose {place} for {pattern} in an earlier session too. Offer to always do it: rule "{pattern}" "{place}"')
+
+
+def show(text, place, wants_focus):
+    target = Target(text)
+    inline_tool = "terminal-browser" if target.browser else "fresh" if target.is_text() else None
+    if place:
+        remember(target, place)
+    else:
+        rules = load("rules.json")
+        place = next((rules[pattern] for pattern in reversed(rules) if target.matches(pattern)), None)
+    if place == "editor" and target.is_text():
+        inline_tool = "fresh"
+    if not inline_tool:
+        place = place if place and place.startswith("external") else "external"
+    elif not place:
+        print("Nothing opened yet. Ask the operator: inline or external? Then run it again with --in PLACE.")
+        sys.exit(3)
+    if place.startswith("external"):
+        return external(target, place)
+    if not os.environ.get("HERDR_PANE_ID"):
+        print("Not in herdr, so it can't be opened inline.")
+        return external(target, "external")
+    if not shutil.which(inline_tool):
+        print(f"{inline_tool} is not installed ({INSTALL[inline_tool]}).")
+        return external(target, "external")
+    inline(target, inline_tool, wants_focus)
+
+
+def main(args):
+    if args == ["rules"]:
+        for pattern, place in load("rules.json").items():
+            print(f"{pattern}: {place}")
+    elif len(args) == 3 and args[0] == "rule" and valid(args[2]):
+        change("rules.json", lambda rules: (rules.pop(args[1], None), rules.update({args[1]: args[2]})))
+        print(f"From now on {args[1]} opens {args[2]}.")
+    elif len(args) == 2 and args[0] == "forget":
+        if change("rules.json", lambda rules: rules.pop(args[1], None)) is None:
+            sys.exit(f"No rule for {args[1]}.")
+        print(f"Forgot {args[1]}.")
+    else:
+        wants_focus = "--focus" in args
+        args = [a for a in args if a != "--focus"]
+        place = args[2] if len(args) == 3 and args[1] == "--in" else None
+        if len(args) not in (1, 3) or (len(args) == 3 and not (place and valid(place))) or args[0].startswith("-"):
+            sys.exit(__doc__.strip())
+        show(args[0], place, wants_focus)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

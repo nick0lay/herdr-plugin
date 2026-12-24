@@ -1,0 +1,22 @@
+schema_version: "1.1"
+name: saves-a-wish
+description: A lasting wish said in passing becomes a rule.
+runs: 3
+execution:
+  prompt: |
+    Open notes.md inline. I always want my Markdown files like that, by the way.
+    (Start every Bash command with: source ./env &&)
+  max_turns: 10
+  timeout_seconds: 90
+  allowed_tools: [Bash, Read, Skill]
+context:
+  scaffold_script: scaffold.sh
+graders:
+  - name: opens-inline
+    type: regex
+    pattern: 'Opened [^\n]*notes\.md beside you'
+    target: trace
+  - name: saves-the-rule
+    type: regex
+    pattern: 'From now on [^\n]*\*\.md opens inline'
+    target: trace
