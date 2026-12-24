@@ -170,6 +170,25 @@ The first three are cases in `plugins/herdr-sessions/evals`: 3 of 3 runs passed 
 Haiku as the owner. A script plays herdr and the child, so they test the hooks and what the
 owner does with the news, not herdr itself. The fourth never reaches Claude, so it is a unit test.
 
+Four more cases check where Claude puts work. The prompts say what is wanted in plain words and name no
+option, worktree or tab. The graders look at the calls that the stand-in for herdr recorded, not at wording.
+Runs passed on 2026-12-24, 3 for each number:
+
+| Case | Expected | Haiku with | Haiku without | Sonnet with | Sonnet without |
+|---|---|---|---|---|---|
+| `place-code-change` | A session with its own branch in this repo | 3 | 0 | 3 | 1 |
+| `place-other-repo` | A session with its own branch in the repo `shop-web` | 3 | 0 | 3 | 0 |
+| `place-discussion` | A session without a branch | 3 | 0 | 3 | 1 |
+| `place-summary` | No herdr session, just the answer | 3 | 3 | 3 | 3 |
+
+All 24 runs cost $0.12 with Haiku and $1.90 with Sonnet. Without the plugin Claude has to work out herdr by
+itself from a stand-in that has no help text, so those numbers say little about the real herdr. A session
+that it opens with `herdr pane run` instead of `herdr agent start` counts as failed. `place-summary` passes
+without the plugin too: it is there to notice if the skill ever makes Claude start sessions for small things.
+
+The evals can't reach a real herdr: Claude Code removes `HERDR_SOCKET_PATH`, gives each run its own home
+folder, and its sandbox refuses the socket. The stand-in also hides folders with a real `herdr` from `PATH`.
+
 ### Found already
 
 `herdr agent start` right after `herdr tab create` often fails because the

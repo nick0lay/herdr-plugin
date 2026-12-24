@@ -96,3 +96,8 @@ owner and a stand-in for herdr and the child:
 ```
 claude plugin eval plugins/herdr-sessions --scaffold --allow-tools Bash --ablation none --no-publish --model haiku -j 3
 ```
+
+Three cases check that the owner hears about its child. Four `place-*` cases check where Claude puts work:
+a branch for code changes here, a branch in the other repo for its changes, no branch for a discussion, and
+no session for a short summary. With the plugin, 3 of 3 runs passed for each case, with Haiku and with
+Sonnet. To compare with Claude without the plugin, add `--case 'place-*'` and use `--ablation with-without`.

@@ -1,0 +1,25 @@
+schema_version: "1.1"
+name: place-discussion
+description: Only a discussion. The session gets no branch.
+runs: 3
+execution:
+  prompt: |
+    I can't decide whether sold-out drinks should disappear from the menu or be greyed out. Open a session
+    of its own where I can talk that through. It's only about the decision, nothing gets built yet.
+  max_turns: 20
+  timeout_seconds: 180
+  allowed_tools: [Bash, Read, Skill]
+context:
+  scaffold_script: scaffold.sh
+graders:
+  - name: starts-a-session
+    type: regex
+    pattern: '^agent start '
+    flags: m
+    target: {source: file, path: bin/calls}
+  - name: no-branch
+    type: regex
+    pattern: '^worktree (create|open) '
+    flags: m
+    match: not_contains
+    target: {source: file, path: bin/calls}
