@@ -35,6 +35,24 @@ from this checkout, and records are kept in the new folder, so your real session
 records are not touched. An installed copy of the same plugin is replaced in these sessions, not
 run twice.
 
+Then, in another terminal:
+
+1. `herdr session attach herdr-plugin`
+2. In the space `shop-api`, run the `claude --plugin-dir ...` line that `try` printed. Accept the
+   question about trusting the folder.
+3. Ask for something from the table.
+
+| Ask Claude | You should see |
+|---|---|
+| "Do backlog task 1 (`../backlog/1-sold-out.md`) in its own session on a branch." | A new space with a worktree. Your view doesn't move. The first session is woken with the result and checks it |
+| "Start a session that asks me which milk to use, with the question tool." | A notification, and the first session tells you who waits and for what |
+| Close the tab of a session while it works | After about 20 seconds its owner says that it died and how to resume it |
+| "Who is working on what?" | The tree of sessions |
+
+To see the automatic investigation without a chain of four, start `try` with
+`HERDR_SESSIONS_INVESTIGATE_LEVEL=1` before it: then the first started session triggers it.
+Stop everything with `herdr session stop herdr-plugin`, then delete the folder.
+
 ## Promote it
 
 1. Unit tests and evals pass, and the change worked in the coffee shop.

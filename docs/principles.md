@@ -44,7 +44,7 @@ A headless session can become interactive later. The tested differences are in
 | | Out of the box | Change it |
 |---|---|---|
 | Taking turns on a shared resource | `resource-queue` plugin, ready | List resources in the project's `.claude/resources.json` |
-| Placement, ownership, wake-ups, depth limit | `herdr-sessions` plugin, ready | `limit N`, and the [settings](../plugins/herdr-sessions/README.md#settings) |
+| Placement, ownership, wake-ups, depth limit | `herdr-sessions` plugin, ready | `limit N`, `HERDR_SESSIONS_INVESTIGATE_LEVEL` (4; 0 turns the automatic investigation off), and the other [settings](../plugins/herdr-sessions/README.md#settings) |
 | When to split work, how to review, when to merge | Not provided, on purpose | Your project's own skills and CLAUDE.md |
 
 Each plugin works alone. Use only the ones you need.

@@ -58,7 +58,8 @@ A `claude -p` that Claude runs directly can't be parked. It is marked in the tre
 **A chain that reaches level 4** is investigated in the background while work goes on. The
 operator's session is level 0, a session it starts is level 1. You get a notification, and the
 top session tells you why the chain got this deep and what would prevent it. That is one extra
-`claude -p` run for each session that starts others at that level.
+`claude -p` run for each session that starts others at that level. `HERDR_SESSIONS_INVESTIGATE_LEVEL`
+changes the level; 0 turns it off.
 
 **Several Claude accounts:** a new session gets the `CLAUDE_CONFIG_DIR` of its owner. Install
 the plugin in each account.
