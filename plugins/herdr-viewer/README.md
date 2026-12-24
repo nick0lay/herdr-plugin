@@ -37,6 +37,8 @@ IDs. No file names and nothing from the conversation.
 
 ## Good to know
 
+- A start hook tells Claude in two sentences when to use this plugin. Claude Code may cut the
+  description of a skill that was never used, and Claude would then print the file in the chat.
 - A file that Claude changes while you have it open is refreshed after about a second. If you have
   unsaved text, it stays, and Fresh asks before it overwrites Claude's change.
 - Close the pane whenever you like: unsaved text comes back when you open the file again.

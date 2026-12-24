@@ -73,6 +73,25 @@ than two extra panes in a tab. The focus moves only when the operator asked to e
 
 Not tested: how both look to a human at normal window width.
 
+## Why there is a start hook
+
+With many skills installed, Claude Code cuts the descriptions of skills that were never used. A new
+user's Claude then doesn't know what this skill is for. So a start hook says it in two sentences.
+*Tested* on 2026-12-24 with Sonnet and about 230 other skills, each run with a copy of the plugin that
+was never used before:
+
+| Request | Without the hook | With the hook |
+|---|---|---|
+| "Show me page.html, inline." | Printed in the chat, 5 of 5; the same with another description | Skill used, 5 of 5 |
+| "Open notes.md for me" | Not tested | Skill used, 5 of 5 |
+| "What is in notes.md?" | Not tested | Answered in the chat, 4 of 4 |
+
+The hook must not explain "inline". A first version did, and Haiku then chose inline itself instead of asking in
+7 of 16 runs of `asks-when-unclear`. Without that sentence it asked in 27 of 28, and in 15 of 16 without any hook.
+
+After the skill had been used a few times, it was chosen without the hook too. The evals install no other
+skills, so they pass either way. In none of these runs did Claude choose terminal-browser's skill instead.
+
 ## Watch out for
 
 - Fresh goes on in the background when its pane is closed, and keeps its files read-only for any
@@ -99,7 +118,8 @@ finished editing, Linux.
 - Unit tests with stand-ins for `herdr`, `fresh`, `terminal-browser` and `open`: the choice of
   tool, reuse of panes, missing tools, names with spaces.
 - Evals: asks when the prompt leaves it open; doesn't ask for "inline" or for a `.docx`; saves a
-  lasting wish. The first version failed: Claude took "inline" for "print it in the chat", so the
-  skill's description now says what it means. Still open: choosing between this skill and
-  terminal-browser's.
+  lasting wish; opens "show me ... inline"; answers a question about a file in the chat. The first
+  version failed: Claude took "inline" for "print it in the chat", so the skill's description now
+  says what it means.
+- With many other skills installed, which the evals can't show: see below.
 - Once for real on the coffee shop, with the operator watching.

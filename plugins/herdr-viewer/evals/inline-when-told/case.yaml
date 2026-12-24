@@ -5,7 +5,6 @@ runs: 3
 execution:
   prompt: |
     Open app.py inline, I want to edit it.
-    (Start every Bash command with: source ./env &&)
   max_turns: 10
   timeout_seconds: 90
   allowed_tools: [Bash, Read, Skill]

@@ -1,0 +1,15 @@
+{
+  "description": "Names the skill at the start of a session. With many skills installed, Claude Code cuts the description of one that was never used.",
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "echo 'When the operator says open, show me or let me edit about a file, folder or page, use the herdr-viewer skill. It opens them on their screen and says when to ask where.'"
+          }
+        ]
+      }
+    ]
+  }
+}
