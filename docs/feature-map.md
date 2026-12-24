@@ -59,7 +59,7 @@ Pages are under `https://code.claude.com/docs/en/`. [llms.txt](https://code.clau
 | Goals | Work on until a condition is met | Maybe | `goal` |
 | Scheduled prompts, `/loop` | Repeat a check | Maybe | `scheduled-tasks` |
 | Channels | Outside events reach a session | Maybe | `channels` |
-| Status line | Show role and manager in the prompt | Maybe | `statusline` |
+| Status line | Show the owner and the reason in the prompt | Maybe | `statusline` |
 | Usage monitoring | OpenTelemetry metrics | Maybe | `monitoring-usage` |
 | Remote Control | Steer a session from a phone | Maybe | `remote-control` |
 | Worktrees | `--worktree`; herdr's are visible to the operator | No | `worktrees` |
