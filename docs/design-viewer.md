@@ -101,6 +101,9 @@ skills, so they pass either way. In none of these runs did Claude choose termina
 - Fresh goes on in the background when its pane is closed, and keeps its files read-only for any
   other Fresh. So it is ended with its pane. *Tested*: the file is free again, and unsaved text
   comes back in the next editor.
+- herdr kills everything in a pane that closes. A cleanup inside the pane mostly didn't run on a busy
+  computer: Fresh stayed in 5 of 6 closed panes and tabs. A small watcher outside the pane now ends it,
+  4 of 4 within a second.
 - A new pane first loads the operator's shell setup, which took 3 to 57 seconds. The tools don't
   need it, so the pane starts with an empty zsh setup. The script waits until the tool runs, so a
   second `view` finds the pane instead of making another.
@@ -111,6 +114,22 @@ skills, so they pass either way. In none of these runs did Claude choose termina
   open; clicking and reading a page stays in theirs.
 - If Fresh or terminal-browser is missing, the other still works, and the script says what to
   install. Outside herdr everything opens external.
+
+## Other editors
+
+Fresh is the only one for now. What the viewer needs, tried on 2026-12-24 in a herdr pane (Neovim 0.13.0) and in a
+terminal (Helix 25.07.1):
+
+| Needed | Neovim | Helix |
+|---|---|---|
+| Open a second file, at a line, in the running editor | Works, with `--listen` and `--remote-expr` | Not possible from outside |
+| Show Claude's change to an open file | Works by itself, since 0.13 | No, only after typing `:reload` |
+| Keep unsaved text when Claude changes the file | Works, asks which version to keep | Not tested |
+| Unsaved text after closing the pane | Kept, but the next start asks what to do with it | Lost |
+
+So Neovim can be added as a setting when somebody wants it. Helix can't until it has remote control
+([#2177](https://github.com/helix-editor/helix/issues/2177)) and automatic reload
+([#1125](https://github.com/helix-editor/helix/issues/1125)).
 
 ## Not included
 

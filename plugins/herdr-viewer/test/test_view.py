@@ -2,9 +2,11 @@
 import json
 import os
 import pathlib
+import signal
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
 SCRIPT = pathlib.Path(__file__).parent.parent / "scripts/view"
@@ -229,6 +231,30 @@ class Test(unittest.TestCase):
         done = self.view("app.py")
         self.assertIn("rules.json", done.stderr)
         self.assertEqual(done.returncode, 1)
+
+    def test_editor_ends_with_its_pane(self):
+        """herdr kills everything in a pane that closes, so nothing in it can clean up."""
+        self.view("app.py", "--in", "inline")
+        (self.bin / "fresh").unlink()
+        (self.bin / "fresh").write_text('#!/bin/bash\necho "fresh $*" >> "$FAKE/log"\n[ "$1" = --cmd ] || exec sleep 60\n')
+        (self.bin / "fresh").chmod(0o755)
+        (self.home / "again").write_text((self.home / "start").read_text())
+        path = f"{self.bin}:{os.environ['PATH']}"
+        script = (self.home / "again").read_text().splitlines()
+        script = "\n".join(f"export PATH={path}" if line.startswith("export PATH=") else line for line in script)
+        pane = subprocess.Popen(["sh", "-c", script], env={**os.environ, "FAKE": str(self.home)}, start_new_session=True)
+        log = lambda: (self.home / "log").read_text()
+        self.wait_for(lambda: "-a view-" in log())
+        self.assertNotIn("daemon kill", log())
+        os.killpg(pane.pid, signal.SIGKILL)
+        pane.wait()
+        self.wait_for(lambda: "daemon kill view-" in log())
+
+    def wait_for(self, check):
+        until = time.time() + 20
+        while not check():
+            self.assertLess(time.time(), until, "never happened")
+            time.sleep(0.1)
 
 
 if __name__ == "__main__":
