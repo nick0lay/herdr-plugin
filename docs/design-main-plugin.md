@@ -132,8 +132,10 @@ Added with version 0.2.0 on 2026-12-24, one run each:
 | Operator looks at another space while sessions start in tabs and a new worktree | The view didn't move |
 | Discovery session on backlog task 3 starts the implementation itself | Brief written, implementation done in a session below it, results went up both levels. Coffee 10 is free, 9 and 11 are not |
 | Session of a second Claude account starts a child in this repo | Passed with 0.2.1. The child used the same account, the owner was woken, passed on the answer and closed it. An earlier try was refused by that account's auto mode, with a different task; two later ones were allowed |
+| Top session closed while its child works, then opened again | The child finished and its result was kept. The reopened session was told by itself |
+| Middle session of a chain closed while its child works | Its owner was told after about 25 seconds and reopened it. The child's result still went up both levels |
 
-That run found two mistakes in 0.2.0. With `CLAUDE_CONFIG_DIR` set no session could start, because
+The run with the second Claude account found two mistakes in 0.2.0. With `CLAUDE_CONFIG_DIR` set no session could start, because
 `herdr pane run` prints nothing when it works. And the investigation took far too many tokens:
 with a short list of allowed tools, Claude Code loads the descriptions of all MCP tools at once.
 It now gets the chain as text, without tools or MCP servers:

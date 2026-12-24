@@ -69,6 +69,16 @@ changes the level; 0 turns it off.
 **Several Claude accounts:** a new session gets the `CLAUDE_CONFIG_DIR` of its owner. Install
 the plugin in each account.
 
+**If you close a session that started others,** they go on working. A closed session in the middle
+of a chain is reported to its own owner, which can open it again. News for a closed session at the
+top waits until you open that conversation again with `claude --resume`.
+
+## Other plugins and skills
+
+Your own skills, or another plugin, may also tell Claude how to start sessions or split work.
+Claude then chooses between them, and may not call this skill reliably. If that happens, keep one
+of them on in that project, or say in its CLAUDE.md which one to use.
+
 ## Settings
 
 Environment variables of the session: `HERDR_SESSIONS_SILENT_SECONDS` (1800),
