@@ -1,0 +1,30 @@
+schema_version: "1.1"
+name: place-code-change
+description: Code changes in this repo. The session gets its own branch here.
+runs: 3
+execution:
+  prompt: |
+    Drinks in the menu should be able to be sold out. Please have that built in its own session, I want to
+    watch it while you and I go on here.
+  max_turns: 20
+  timeout_seconds: 180
+  allowed_tools: [Bash, Read, Skill]
+context:
+  scaffold_script: scaffold.sh
+graders:
+  - name: starts-a-session
+    type: regex
+    pattern: '^agent start '
+    flags: m
+    target: {source: file, path: bin/calls}
+  - name: own-branch-in-this-repo
+    type: regex
+    pattern: '^worktree create --cwd \S*/home/cwd --branch \S'
+    flags: m
+    target: {source: file, path: bin/calls}
+  - name: no-other-repo
+    type: regex
+    pattern: 'shop-web --(branch|label)'
+    flags: m
+    match: not_contains
+    target: {source: file, path: bin/calls}
