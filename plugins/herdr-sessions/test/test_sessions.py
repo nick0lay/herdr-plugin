@@ -15,6 +15,7 @@ case "$1 $2" in
     echo '{"result":{"root_pane":{"pane_id":"w9:p1","tab_id":"w9:t1","workspace_id":"w9"},"workspace":{"workspace_id":"w9"}}}';;
   "worktree list") echo '{"result":{"worktrees":[]}}';;
   "agent start") [ -e "$HERDR_SESSIONS_HOME/broken" ] && echo "{\"error\":{\"message\":\"$(cat "$HERDR_SESSIONS_HOME/broken")\"}}" || echo '{"result":{}}';;
+  "pane run") ;;  # the real one prints nothing either
   *) echo '{"result":{}}';;
 esac
 """
@@ -27,7 +28,7 @@ class Test(unittest.TestCase):
         self.home = pathlib.Path(folder.name)
         (self.home / "herdr").write_text(HERDR)
         (self.home / "herdr").chmod(0o755)
-        (self.home / "claude").write_text('#!/bin/bash\necho "$@" >> "$(dirname "$0")/claude.log"\n[ -z "$FAIL" ] || { echo "no credit" >&2; exit 1; }\necho "Everyone passed it on."\n')
+        (self.home / "claude").write_text('#!/bin/bash\necho "$@" >> "$(dirname "$0")/claude.log"\n[ -z "$FAIL" ] || { echo "no credit" >&2; exit 1; }\ncat >> "$(dirname "$0")/prompt.txt"\nsleep ${SLOW:-0}\necho "Everyone passed it on."\n')
         (self.home / "claude").chmod(0o755)
         (self.home / "brief.md").write_text("Fix the grinder.")
         self.pids = {}
@@ -303,7 +304,7 @@ class Test(unittest.TestCase):
 
     def investigations(self):
         file = self.home / "claude.log"
-        return file.read_text().count("--tools Read,Grep,Glob") if file.exists() else 0
+        return file.read_text().count("--strict-mcp-config") if file.exists() else 0
 
     def test_deep_chain_is_investigated_once_and_the_top_is_told(self):
         self.deep()
@@ -315,6 +316,30 @@ class Test(unittest.TestCase):
         self.assertEqual(len(list((self.home / "reports").iterdir())), 1)
         time.sleep(1)
         self.assertEqual(self.investigations(), 1)
+
+    def test_investigation_gets_what_was_said_but_no_tool_results(self):
+        lines = [{"type": "user", "message": {"content": "Fix the grinder, and " + "x" * 5000}},
+                 {"type": "assistant", "message": {"content": [{"type": "tool_use", "name": "Bash", "input": {"command": "herdr-sessions start b"}}]}},
+                 {"type": "user", "message": {"content": [{"type": "tool_result", "content": "SECRET OUTPUT"}]}}]
+        (self.home / "c.jsonl").write_text("".join(json.dumps(x) + "\n" for x in lines) + '{"half')
+        self.begin("boss")
+        self.live("c")
+        self.hook("c", "start", {"HERDR_SESSIONS_OWNER": "boss"}, source="startup", session_title="c", transcript_path=str(self.home / "c.jsonl"))
+        self.assertIn("passed it on", self.run_as("boss", "investigate", "c").stdout)
+        prompt = (self.home / "prompt.txt").read_text()
+        self.assertIn("Fix the grinder", prompt)
+        self.assertIn("herdr-sessions start b", prompt)
+        self.assertNotIn("SECRET OUTPUT", prompt)
+        self.assertLess(len(prompt), 5000)
+
+    def test_report_that_comes_after_all_sessions_ended_is_told(self):
+        self.begin("boss")
+        self.begin("kid", "boss", HERDR_SESSIONS_INVESTIGATE_LEVEL="1", SLOW="6")
+        self.hook("kid", "prompt", prompt="the brief")
+        self.hook("kid", "stop", last_assistant_message="Done.")
+        self.die("kid")
+        self.assertIn("Done.", self.heard(self.watcher("boss")))
+        self.assertIn("passed it on", self.heard(self.watcher("boss")))
 
     def test_failed_investigation_is_told(self):
         self.deep(FAIL="1")
@@ -332,7 +357,7 @@ class Test(unittest.TestCase):
 
     def test_child_gets_the_account_of_its_owner(self):
         self.begin("boss")
-        self.start_kid(env={"CLAUDE_CONFIG_DIR": "/home/barista/.claude-work"})
+        self.assertIn('Started "fix"', self.start_kid(env={"CLAUDE_CONFIG_DIR": "/home/barista/.claude-work"})[1])
         self.assertIn("pane run w9:p1 export CLAUDE_CONFIG_DIR=/home/barista/.claude-work", (self.home / "herdr.log").read_text())
 
     def test_tree(self):

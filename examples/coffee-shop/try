@@ -13,6 +13,9 @@ for name in $(compgen -e | grep -E '^(HERDR_|CLAUDE)' | grep -vE '^HERDR_SESSION
 if HERDR_SESSION=$session herdr workspace list >/dev/null 2>&1; then
   echo "herdr session $session is already running. Stop it first: herdr session stop $session" >&2; exit 1
 fi
+if [ -e "$HOME/.config/herdr/sessions/$session/session.json" ]; then
+  echo "herdr would reopen the sessions of an earlier try. Remove them first: herdr session delete $session" >&2; exit 1
+fi
 "$here/setup" "$to" >/dev/null
 to=$(cd "$to" && pwd)
 export HERDR_SESSION=$session HERDR_SESSIONS_HOME=$to/records/sessions RESOURCE_QUEUE_HOME=$to/records/queue

@@ -71,8 +71,8 @@ each step and records the event. The new session is **parked** with its brief. T
 asks the operator, who raises the limit, and the parked session starts by itself, or decides
 against it, and the owner is told to do the work itself.
 
-`investigate NAME` finds out why a chain got deep: a separate headless Claude reads the chain
-and the transcripts and writes a report. It works from outside, so no working session spends
+`investigate NAME` finds out why a chain got deep: a separate headless Claude gets the chain
+and what was said and run in it, and writes a report. It works from outside, so no working session spends
 context on it. Tested on a chain of three: it took under two minutes and correctly named the
 session that only passed its task on. What should trigger it:
 
@@ -131,12 +131,19 @@ Added with version 0.2.0 on 2026-12-24, one run each:
 | Chain reaches level 4 | Investigated by itself while work went on. The report came 114 seconds after level 4 began working, and the top session told the operator. It found a real mistake: our test brief moved its own stop, so the chain would have run to the limit |
 | Operator looks at another space while sessions start in tabs and a new worktree | The view didn't move |
 | Discovery session on backlog task 3 starts the implementation itself | Brief written, implementation done in a session below it, results went up both levels. Coffee 10 is free, 9 and 11 are not |
-| Session of a second Claude account starts a child | **Not finished.** That account's auto mode refused the `start` command. The account is handed over the same way our test started that session, which did get it |
+| Session of a second Claude account starts a child in this repo | Passed with 0.2.1. The child used the same account, the owner was woken, passed on the answer and closed it. An earlier try was refused by that account's auto mode, with a different task; two later ones were allowed |
 
-Still open:
+That run found two mistakes in 0.2.0. With `CLAUDE_CONFIG_DIR` set no session could start, because
+`herdr pane run` prints nothing when it works. And the investigation took far too many tokens:
+with a short list of allowed tools, Claude Code loads the descriptions of all MCP tools at once.
+It now gets the chain as text, without tools or MCP servers:
 
-- The second account, once its owner allows the `start` command there
-- The measure below: only single runs so far
+| First request of an investigation | Before | Now |
+|---|---|---|
+| Account with some connectors | 175,000 tokens | 10,000 |
+| Account with many connectors | 998,000 tokens, failed | 8,000 |
+
+Still open: the measure below, as there are only single runs so far.
 
 ### Measure
 

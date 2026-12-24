@@ -45,13 +45,14 @@ Then, in another terminal:
 | Ask Claude | You should see |
 |---|---|
 | "Do backlog task 1 (`../backlog/1-sold-out.md`) in its own session on a branch." | A new space with a worktree. Your view doesn't move. The first session is woken with the result and checks it |
-| "Start a session that asks me which milk to use, with the question tool." | A notification, and the first session tells you who waits and for what |
+| "Start a herdr session named milk. Its only task: ask me with the question tool which milk to buy, and end with my answer." | A notification, and the first session tells you who waits and for what |
 | Close the tab of a session while it works | After about 20 seconds its owner says that it died and how to resume it |
 | "Who is working on what?" | The tree of sessions |
 
 To see the automatic investigation without a chain of four, start `try` with
 `HERDR_SESSIONS_INVESTIGATE_LEVEL=1` before it: then the first started session triggers it.
-Stop everything with `herdr session stop herdr-plugin`, then delete the folder.
+When done: `herdr session stop herdr-plugin`, `herdr session delete herdr-plugin`, and delete the
+folder. Without the second command herdr would reopen the old sessions next time.
 
 ## Promote it
 
