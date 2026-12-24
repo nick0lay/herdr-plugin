@@ -10,4 +10,5 @@ Small, independent Claude Code plugins for running several sessions side by side
 - [Principles](docs/principles.md): what the plugins are for, what you get and what you can change
 - [herdr and Claude Code: which one does what](docs/herdr-and-claude-code.md)
 - [Feature map](docs/feature-map.md): what both tools offer, with versions
+- [Development](docs/development.md): how to try a change without touching your installed plugins
 - [Coffee shop](examples/coffee-shop), the example project the plugins are tried on

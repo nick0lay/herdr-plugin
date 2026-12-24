@@ -79,7 +79,7 @@ session that only passed its task on. What should trigger it:
 | | For | Against |
 |---|---|---|
 | **At the limit, on the operator's OK** (built) | No surprise costs | With a limit of 10 it will rarely happen |
-| Automatically at a lower level, such as 4, without stopping anything (recommended next) | Finds deep chains while the limit stays a safety net | One headless run per deep chain |
+| **Automatically at level 4**, a setting, without stopping anything (built in 0.2.0) | Finds deep chains while the limit stays a safety net | One headless run per deep chain |
 | A regular run over the log, such as weekly | Sees patterns across many chains | Late; needs a schedule |
 | A process that always observes all sessions | Sees everything at once | One more thing to run; the hooks already report every start |
 
@@ -124,12 +124,19 @@ With real sessions on the coffee shop, one run each, on a heavily loaded compute
 | Child hangs in a command (alarm set to 30 and 45 seconds) | Owner woken by the silence alarm, and again when the silence went on |
 | Operator talks to a child directly | Owner told only after the conversation paused |
 
+Added with version 0.2.0 on 2026-12-24, one run each:
+
+| Case | Result |
+|---|---|
+| Chain reaches level 4 | Investigated by itself while work went on. The report came 114 seconds after level 4 began working, and the top session told the operator. It found a real mistake: our test brief moved its own stop, so the chain would have run to the limit |
+| Operator looks at another space while sessions start in tabs and a new worktree | The view didn't move |
+| Discovery session on backlog task 3 starts the implementation itself | Brief written, implementation done in a session below it, results went up both levels. Coffee 10 is free, 9 and 11 are not |
+| Session of a second Claude account starts a child | **Not finished.** That account's auto mode refused the `start` command. The account is handed over the same way our test started that session, which did get it |
+
 Still open:
 
-- Starting a session while the operator looks at another space
-- A discovery session that starts an implementation by itself, on the coffee shop backlog
-- A session of a second Claude account: `SendMessage` doesn't reach it, hooks should
-- The eval cases below as `claude plugin eval` cases
+- The second account, once its owner allows the `start` command there
+- The measure below: only single runs so far
 
 ### Measure
 
@@ -151,6 +158,10 @@ One for each failure we have already seen. Add one whenever a real run fails in 
 | Child waits on a question | The owner and the top session are woken |
 | Child ends its turn while a background job runs | The owner is woken after the job, not before |
 | Child sits idle for a minute (`idle_prompt`) | Nobody is told that it needs a human |
+
+The first three are cases in `plugins/herdr-sessions/evals`: 3 of 3 runs passed for each, with
+Haiku as the owner. A script plays herdr and the child, so they test the hooks and what the
+owner does with the news, not herdr itself. The fourth never reaches Claude, so it is a unit test.
 
 ### Found already
 

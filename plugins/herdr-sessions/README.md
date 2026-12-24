@@ -55,11 +55,20 @@ themselves. Your own sessions stay quiet, but are still woken by their children.
 limit and it starts by itself; close it and its owner is told to do the work itself.
 A `claude -p` that Claude runs directly can't be parked. It is marked in the tree.
 
+**A chain that reaches level 4** is investigated in the background while work goes on. The
+operator's session is level 0, a session it starts is level 1. You get a notification, and the
+top session tells you why the chain got this deep and what would prevent it. That is one extra
+`claude -p` run for each session that starts others at that level.
+
+**Several Claude accounts:** a new session gets the `CLAUDE_CONFIG_DIR` of its owner. Install
+the plugin in each account.
+
 ## Settings
 
 Environment variables of the session: `HERDR_SESSIONS_SILENT_SECONDS` (1800),
 `HERDR_SESSIONS_SETTLE_SECONDS` (120), `HERDR_SESSIONS_DEAD_SECONDS` (20),
 `HERDR_SESSIONS_RETURN_SECONDS` (600, the wait after a restart),
+`HERDR_SESSIONS_INVESTIGATE_LEVEL` (4; 0 turns the automatic investigation off),
 `HERDR_SESSIONS_CLAUDE_OPTIONS` (options for every session it starts, such as
 `--model sonnet`), `HERDR_SESSIONS_HOME`.
 
@@ -73,4 +82,11 @@ briefs are deleted after 30 days; the log and the reports stay until you delete 
 ## Needs
 
 herdr 0.9.5 or newer, Claude Code 2.1.357 or newer, Python 3.9 or newer, macOS or Linux.
-Tests: `python3 -m unittest discover plugins/herdr-sessions/test`
+It doesn't work inside Claude Code's Bash sandbox, which forbids `ps`.
+
+Tests: `python3 -m unittest discover plugins/herdr-sessions/test`. Evals, with real Claude as the
+owner and a stand-in for herdr and the child:
+
+```
+claude plugin eval plugins/herdr-sessions --scaffold --allow-tools Bash --ablation none --no-publish --model haiku -j 3
+```

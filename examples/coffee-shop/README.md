@@ -15,5 +15,8 @@ cd ~/coffee-shop/shop-api
 ./shop start && ./shop test
 ```
 
+`./try <new folder>` does the setup and opens the shop in its own herdr session, with the
+plugins of this checkout. See [development](../../docs/development.md).
+
 Two `./shop test` runs at the same time fail. That is intended: it shows whether
 sessions really take turns.

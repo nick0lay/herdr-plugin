@@ -1,0 +1,28 @@
+#!/bin/bash
+# Try the plugins as they are in this checkout, apart from your installed ones: try <new folder>
+# Uses its own herdr session, its own plugin records and a fresh coffee shop.
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+plugins=$(cd "$here/../../plugins" && pwd)
+to=${1:?usage: try <new folder>}
+session=${HERDR_TRY_SESSION:-herdr-plugin}
+
+# Started from inside Claude or herdr, their variables would tie the new sessions to this one.
+for name in $(compgen -e | grep -E '^(HERDR_|CLAUDE)' | grep -vE '^HERDR_SESSIONS_(CLAUDE_OPTIONS|[A-Z]+_SECONDS|INVESTIGATE_LEVEL)$'); do unset "$name"; done
+
+if HERDR_SESSION=$session herdr workspace list >/dev/null 2>&1; then
+  echo "herdr session $session is already running. Stop it first: herdr session stop $session" >&2; exit 1
+fi
+"$here/setup" "$to" >/dev/null
+to=$(cd "$to" && pwd)
+export HERDR_SESSION=$session HERDR_SESSIONS_HOME=$to/records/sessions RESOURCE_QUEUE_HOME=$to/records/queue
+export HERDR_SESSIONS_CLAUDE_OPTIONS="--plugin-dir $plugins ${HERDR_SESSIONS_CLAUDE_OPTIONS:-}"
+mkdir -p "$to/records"
+nohup herdr server >"$to/records/herdr.log" 2>&1 &
+for _ in $(seq 50); do herdr workspace list >/dev/null 2>&1 && break; sleep 0.2; done
+herdr workspace create --cwd "$to/shop-api" --label shop-api --no-focus >/dev/null
+cat <<END
+Ready. In another terminal: herdr session attach $session
+There, in the space shop-api:  claude --plugin-dir $plugins
+Stop it: herdr session stop $session
+END

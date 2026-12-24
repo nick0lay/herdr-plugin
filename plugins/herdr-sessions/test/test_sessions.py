@@ -27,6 +27,8 @@ class Test(unittest.TestCase):
         self.home = pathlib.Path(folder.name)
         (self.home / "herdr").write_text(HERDR)
         (self.home / "herdr").chmod(0o755)
+        (self.home / "claude").write_text('#!/bin/bash\necho "$@" >> "$(dirname "$0")/claude.log"\n[ -z "$FAIL" ] || { echo "no credit" >&2; exit 1; }\necho "Everyone passed it on."\n')
+        (self.home / "claude").chmod(0o755)
         (self.home / "brief.md").write_text("Fix the grinder.")
         self.pids = {}
 
@@ -135,6 +137,11 @@ class Test(unittest.TestCase):
         self.assertIn("Oat or soy?", text)
         self.assertIn("you don't have to", self.heard(kid))
 
+    def test_idle_for_a_minute_is_not_a_question(self):
+        hooks = json.loads((SCRIPT.parent.parent / "hooks/hooks.json").read_text())["hooks"]["Notification"]
+        self.assertFalse([h for h in hooks if "idle_prompt" in h["matcher"].split("|")])
+        self.assertTrue([h for h in hooks if "permission_prompt" in h["matcher"].split("|")])
+
     def test_session_with_unfinished_children_is_not_finished(self):
         self.family()
         self.begin("grandkid", "kid")
@@ -190,10 +197,10 @@ class Test(unittest.TestCase):
 
     # --- start, limit, close, restart ---
 
-    def start_kid(self, who="boss", name="fix", *more):
+    def start_kid(self, who="boss", name="fix", *more, env=None):
         """`start`, with the first hook of the new session played by us."""
         command = subprocess.Popen([SCRIPT, "start", name, "--why", "Grinder is broken", "--brief", "brief.md", *more], text=True,
-                                   stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=self.env(who), cwd=self.home)
+                                   stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=self.env(who, **(env or {})), cwd=self.home)
         new = None
         while command.poll() is None and not new:
             new = next((s["id"] for s in self.state()["sessions"].values() if s["name"] == name and s["state"] == "starting"), None)
@@ -284,6 +291,49 @@ class Test(unittest.TestCase):
         time.sleep(4)
         self.assertIsNone(watcher.poll())
         self.assertIn("died", self.heard(watcher))
+
+    # --- a chain that gets deep ---
+
+    def deep(self, **env):
+        """boss, a, b, c and then two sessions at level 4."""
+        self.begin("boss")
+        for owner, who in (("boss", "a"), ("a", "b"), ("b", "c"), ("c", "d"), ("c", "e")):
+            self.begin(who, owner, **env)
+            self.hook(who, "prompt", prompt="the brief")
+
+    def investigations(self):
+        file = self.home / "claude.log"
+        return file.read_text().count("--tools Read,Grep,Glob") if file.exists() else 0
+
+    def test_deep_chain_is_investigated_once_and_the_top_is_told(self):
+        self.deep()
+        watcher = self.watcher("boss")
+        self.hook("c", "stop", last_assistant_message="Passed on.")  # must not make the report out of date
+        text = self.heard(watcher)
+        self.assertIn('reached level 4 when "c" started "d"', text)
+        self.assertIn("Everyone passed it on.", text)
+        self.assertEqual(len(list((self.home / "reports").iterdir())), 1)
+        time.sleep(1)
+        self.assertEqual(self.investigations(), 1)
+
+    def test_failed_investigation_is_told(self):
+        self.deep(FAIL="1")
+        self.assertIn("no credit", self.heard(self.watcher("boss")))
+
+    def test_investigation_level_is_a_setting(self):
+        self.deep(HERDR_SESSIONS_INVESTIGATE_LEVEL="0")
+        time.sleep(1)
+        self.assertEqual(self.investigations(), 0)
+
+    def test_start_at_the_level_investigates(self):
+        self.family()
+        self.start_kid("kid", "fix", env={"HERDR_SESSIONS_INVESTIGATE_LEVEL": "2"})
+        self.assertIn('when "kid" started "fix"', self.heard(self.watcher("boss")))
+
+    def test_child_gets_the_account_of_its_owner(self):
+        self.begin("boss")
+        self.start_kid(env={"CLAUDE_CONFIG_DIR": "/home/barista/.claude-work"})
+        self.assertIn("pane run w9:p1 export CLAUDE_CONFIG_DIR=/home/barista/.claude-work", (self.home / "herdr.log").read_text())
 
     def test_tree(self):
         self.family()

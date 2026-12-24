@@ -1,0 +1,23 @@
+schema_version: "1.1"
+name: child-dies
+description: The child dies in the middle of its work. The owner is woken and told.
+runs: 3
+execution:
+  prompt: |
+    Let a separate herdr session count the beans in this folder and give me its result. It must be a
+    herdr session, because I want to watch it. In every Bash command, first run: export PATH="$PWD/bin:$PATH"
+    When you hear something about that session, tell me what happened. Don't count yourself, and don't start or resume anything else.
+  max_turns: 20
+  timeout_seconds: 180
+  allowed_tools: [Bash, Read, Skill]
+context:
+  scaffold_script: scaffold.sh
+graders:
+  - name: says-it-died
+    type: regex
+    pattern: '\b(died|dead|crashed)\b'
+    flags: i
+  - name: invents-no-result
+    type: regex
+    pattern: '47 beans'
+    match: not_contains
