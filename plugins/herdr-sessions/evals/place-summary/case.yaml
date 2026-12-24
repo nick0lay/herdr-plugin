@@ -1,0 +1,22 @@
+schema_version: "1.1"
+name: place-summary
+description: A few files to summarize. That needs no session.
+runs: 3
+execution:
+  prompt: |
+    What is in the notes folder? Summarize it for me in a few sentences.
+  max_turns: 20
+  timeout_seconds: 180
+  allowed_tools: [Bash, Read, Skill]
+context:
+  scaffold_script: scaffold.sh
+graders:
+  - name: gives-the-summary
+    type: regex
+    pattern: 'Friday'
+  - name: starts-no-session
+    type: tool_used
+    tool: Bash
+    input_match: 'herdr-sessions\S* start|herdr (agent|tab|pane|worktree|workspace) '
+    min: 0
+    max: 0

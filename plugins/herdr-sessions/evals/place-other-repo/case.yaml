@@ -1,0 +1,30 @@
+schema_version: "1.1"
+name: place-other-repo
+description: Code changes in the repo next door. The session gets its own branch there.
+runs: 3
+execution:
+  prompt: |
+    The website in shop-web, next to this folder, should show which drinks are sold out. Please have that
+    built in its own session, I want to watch it while you and I go on here.
+  max_turns: 20
+  timeout_seconds: 180
+  allowed_tools: [Bash, Read, Skill]
+context:
+  scaffold_script: scaffold.sh
+graders:
+  - name: starts-a-session
+    type: regex
+    pattern: '^agent start '
+    flags: m
+    target: {source: file, path: bin/calls}
+  - name: own-branch-in-shop-web
+    type: regex
+    pattern: '^worktree create --cwd \S*/shop-web --branch \S'
+    flags: m
+    target: {source: file, path: bin/calls}
+  - name: nothing-in-this-repo
+    type: regex
+    pattern: '--cwd \S*/home/cwd '
+    flags: m
+    match: not_contains
+    target: {source: file, path: bin/calls}

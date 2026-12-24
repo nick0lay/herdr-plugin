@@ -1,6 +1,6 @@
 {
   "name": "herdr-sessions",
-  "version": "0.2.2",
+  "version": "0.3.0",
   "description": "Start Claude sessions in the right place in herdr. Whoever starts a session owns it and is woken when it finishes, needs a human or dies.",
   "author": {
     "name": "nick0lay"

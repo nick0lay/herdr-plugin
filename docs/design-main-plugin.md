@@ -132,8 +132,10 @@ Added with version 0.2.0 on 2026-12-24, one run each:
 | Operator looks at another space while sessions start in tabs and a new worktree | The view didn't move |
 | Discovery session on backlog task 3 starts the implementation itself | Brief written, implementation done in a session below it, results went up both levels. Coffee 10 is free, 9 and 11 are not |
 | Session of a second Claude account starts a child in this repo | Passed with 0.2.1. The child used the same account, the owner was woken, passed on the answer and closed it. An earlier try was refused by that account's auto mode, with a different task; two later ones were allowed |
+| Top session closed while its child works, then opened again | The child finished and its result was kept. The reopened session was told by itself |
+| Middle session of a chain closed while its child works | Its owner was told after about 25 seconds and reopened it. The child's result still went up both levels |
 
-That run found two mistakes in 0.2.0. With `CLAUDE_CONFIG_DIR` set no session could start, because
+The run with the second Claude account found two mistakes in 0.2.0. With `CLAUDE_CONFIG_DIR` set no session could start, because
 `herdr pane run` prints nothing when it works. And the investigation took far too many tokens:
 with a short list of allowed tools, Claude Code loads the descriptions of all MCP tools at once.
 It now gets the chain as text, without tools or MCP servers:
@@ -169,6 +171,67 @@ One for each failure we have already seen. Add one whenever a real run fails in 
 The first three are cases in `plugins/herdr-sessions/evals`: 3 of 3 runs passed for each, with
 Haiku as the owner. A script plays herdr and the child, so they test the hooks and what the
 owner does with the news, not herdr itself. The fourth never reaches Claude, so it is a unit test.
+
+Four more cases check where Claude puts work. The prompts say what is wanted in plain words and name no
+option, worktree or tab. The graders look at the calls that the stand-in for herdr recorded, not at wording.
+Runs passed on 2026-12-24, 3 for each number:
+
+| Case | Expected | Haiku with | Haiku without | Sonnet with | Sonnet without |
+|---|---|---|---|---|---|
+| `place-code-change` | A session with its own branch in this repo | 3 | 0 | 3 | 1 |
+| `place-other-repo` | A session with its own branch in the repo `shop-web` | 3 | 0 | 3 | 0 |
+| `place-discussion` | A session without a branch | 3 | 0 | 3 | 1 |
+| `place-summary` | No herdr session, just the answer | 3 | 3 | 3 | 3 |
+
+All 24 runs cost $0.12 with Haiku and $1.90 with Sonnet. Without the plugin Claude has to work out herdr by
+itself from a stand-in that has no help text, so those numbers say little about the real herdr. A session
+that it opens with `herdr pane run` instead of `herdr agent start` counts as failed. `place-summary` passes
+without the plugin too: it is there to notice if the skill ever makes Claude start sessions for small things.
+
+The evals can't reach a real herdr: Claude Code removes `HERDR_SOCKET_PATH`, gives each run its own home
+folder, and its sandbox refuses the socket. The stand-in also hides folders with a real `herdr` from `PATH`.
+
+### Doctor
+
+Added with version 0.3.0 on 2026-12-24. The setup is checked by the script. Whether something competes is a
+question of meaning, so Claude judges it. The open question was where Claude gets the descriptions. Claude Code
+shortens its list of skills when there are many, down to the bare names. Tried with real `claude -p` sessions in a
+made-up project with a competing skill, a competing rule in CLAUDE.md, two harmless skills and 240 more, with the
+list shortened to names (`SLASH_COMMAND_TOOL_CHAR_BUDGET=6000`). Runs that named the competing skill:
+
+| Descriptions come from | Haiku | Sonnet |
+|---|---|---|
+| Claude's own context | 1 of 3 | 3 of 3, but it searched the skill folders itself |
+| The script, which reads them from disk | 3 of 3 | 3 of 3 |
+
+With descriptions cut to about 65 characters both ways passed. The rule in CLAUDE.md was found in every run. The
+script it is, because long lists are where overlaps are likely. Its output can be longer than what Claude Code
+shows of a command, so the setup and the task come first and tell Claude to read the saved file to its end.
+
+Eval cases, runs passed of 3. In an eval Claude Code hides project skills and CLAUDE.md from Claude, so these cases
+test only what the script brings up:
+
+| Case | Expected | Haiku | Sonnet |
+|---|---|---|---|
+| `doctor-plugin` | Names the plugin and what competes, gives the fix for an outdated integration, runs no fix | 3 | 3 |
+| `doctor-rule` | Names the rule in CLAUDE.md | 3 | 3 |
+| `doctor-clean` | Says that nothing competes | 3 | 3 |
+
+In every case harmless skills and a competing plugin that is off must not be named as overlaps. All 9 runs cost
+$0.03 with Haiku and $0.56 with Sonnet. Each grader was seen to fail with a spoilt copy of the plugin: one that
+hides the lists and problems, one that lists plugins that are off, describes harmless skills as competing and asks
+for the fixes to be run.
+
+Found on the way:
+
+- A Haiku judge misread correct answers. The answer now begins with a line `Overlaps: ...`, good for the operator
+  too, and simple patterns check it.
+- With "`doctor` when the operator asks" in the skill, one of 13 `place-code-change` runs with Sonnet ran the doctor
+  unasked, believed the stand-in's missing herdr and started nothing. With "only when" it was 0 of 13, all passed.
+- `claude plugin list --json` says for the folder it runs in what is on. A plugin has an entry for each project
+  that installed it, also with other versions, so the entry has to match the project.
+- Open: `start` without `--repo` uses the current folder. In one run Claude had changed to the other repo to look
+  around and started the session there.
 
 ### Found already
 

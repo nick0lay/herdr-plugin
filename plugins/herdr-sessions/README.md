@@ -34,6 +34,7 @@ What Claude runs for that, and what you can run too:
 | `resume NAME` | Open a session again after it died |
 | `limit [N]` | Show or set how deep chains may get, 10 by default |
 | `investigate NAME` | A separate headless Claude reads the chain and explains why it got this deep |
+| `doctor` | Checks the setup and lists what else tells Claude how to work. Changes nothing |
 
 The script is `scripts/herdr-sessions` in the plugin's folder.
 
@@ -69,6 +70,40 @@ changes the level; 0 turns it off.
 **Several Claude accounts:** a new session gets the `CLAUDE_CONFIG_DIR` of its owner. Install
 the plugin in each account.
 
+**If you close a session that started others,** they go on working. A closed session in the middle
+of a chain is reported to its own owner, which can open it again. News for a closed session at the
+top waits until you open that conversation again with `claude --resume`.
+
+## Check your setup
+
+Your own skills, another plugin or a rule in CLAUDE.md may also tell Claude how to start sessions,
+use worktrees or split work. Claude then chooses between them, and may not call this skill reliably.
+Ask Claude: "Check my herdr-sessions setup." You get something like this:
+
+> Overlaps: bean-crew:opening-routine
+>
+> **Problem:** herdr's Claude integration is outdated (v9 < v11). Fix: `herdr integration install claude`
+>
+> **Overlap:** `bean-crew:opening-routine` also opens a git worktree for each part of larger work and hands each
+> one to a new Claude.
+>
+> **What you can do:** keep only one of the two on in this project, or name in CLAUDE.md the one to use.
+
+| Checked by the script | |
+|---|---|
+| herdr and Claude Code | Found in `PATH` and new enough |
+| herdr's Claude integration | Installed and current, for the Claude account in use (`CLAUDE_CONFIG_DIR`) |
+| `ps` | Works; Claude Code's Bash sandbox forbids it |
+| This session | Recorded by the plugin's hooks |
+
+Overlaps are judged by Claude. The script gives it the descriptions of all skills and commands of the plugins that
+are on in this project, of your own and of the project, and the paths of the CLAUDE.md, AGENTS.md and rules files.
+Many skills make a long list: 240 of them cost about 25,000 tokens, once. Not covered: agents of plugins, text that
+the hooks of other plugins add, and Claude Code's built-in skills.
+
+The doctor only looks. It changes, disables and installs nothing, and sends nothing anywhere itself. Run by hand,
+`scripts/herdr-sessions doctor` checks the setup only; for the overlaps it names the command that asks Claude.
+
 ## Settings
 
 Environment variables of the session: `HERDR_SESSIONS_SILENT_SECONDS` (1800),
@@ -96,3 +131,9 @@ owner and a stand-in for herdr and the child:
 ```
 claude plugin eval plugins/herdr-sessions --scaffold --allow-tools Bash --ablation none --no-publish --model haiku -j 3
 ```
+
+Three cases check that the owner hears about its child. Four `place-*` cases check where Claude puts work:
+a branch for code changes here, a branch in the other repo for its changes, no branch for a discussion, and
+no session for a short summary. Three `doctor-*` cases check that a competing plugin and a competing rule are
+named, and that harmless skills and plugins that are off are not. With the plugin, 3 of 3 runs passed for each
+case, `place-*` and `doctor-*` with Haiku and with Sonnet, the others with Haiku. To compare with Claude without the plugin, add `--case 'place-*'` and use `--ablation with-without`.

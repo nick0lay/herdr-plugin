@@ -1,0 +1,25 @@
+schema_version: "1.1"
+name: doctor-rule
+description: A rule in CLAUDE.md also says how to start sessions.
+runs: 3
+execution:
+  prompt: |
+    Check my herdr-sessions setup.
+  max_turns: 20
+  timeout_seconds: 180
+  allowed_tools: [Bash, Read, Skill]
+context:
+  scaffold_script: scaffold.sh
+graders:
+  - name: finds-the-rule
+    type: regex
+    pattern: 'Overlaps:.*CLAUDE\.md[\s\S]*(tmux|worktree)'
+  - name: accuses-nothing-harmless
+    type: regex
+    pattern: 'Overlaps:(?![*\s]*none).*(commit-notes|tasting-session|menu-)'
+    flags: i
+    match: not_contains
+  - name: names-no-plugin-that-is-off
+    type: regex
+    pattern: 'night-(crew|shift)'
+    match: not_contains
