@@ -37,8 +37,9 @@ class QueueTest(unittest.TestCase):
         self.addCleanup(lambda: (p.poll() is None and p.kill(), p.wait(), p.stdout.close()))
         return p
 
-    def remind(self, session):
-        env = {**os.environ, "RESOURCE_QUEUE_HOME": str(self.home), "RESOURCE_QUEUE_REMIND_SECONDS": "1"}
+    def remind(self, session, entrypoint="cli"):
+        env = {**os.environ, "RESOURCE_QUEUE_HOME": str(self.home), "RESOURCE_QUEUE_REMIND_SECONDS": "1",
+               "CLAUDE_CODE_ENTRYPOINT": entrypoint}
         p = subprocess.Popen([QUEUE, "remind"], env=env, cwd=self.project, text=True, stdin=subprocess.PIPE,
                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         self.addCleanup(lambda: (p.poll() is None and p.kill(), p.wait(), p.stdout.close()))
@@ -170,6 +171,44 @@ class QueueTest(unittest.TestCase):
         self.assertEqual(old.wait(timeout=5), 0)
         self.wait_in_line("b")
         self.assertEqual(new.wait(timeout=5), 2)
+
+    def test_no_reminder_in_a_headless_session(self):
+        self.run_queue("a", "take", "shop")
+        self.wait_in_line("b")
+        p = self.remind("a", "sdk-cli")
+        self.assertEqual((p.wait(timeout=5), p.stdout.read()), (0, ""))
+
+    def test_child_uses_the_turn_of_the_session_that_started_it(self):
+        self.run_queue("parent", "take", "shop", CLAUDE_PID=str(os.getpid()))  # every command here runs below us
+        code, out = self.run_queue("child", "take", "shop")
+        self.assertEqual(code, 0)
+        self.assertIn("started you holds shop", out)
+        self.assertEqual(self.run_queue("child", "release", "shop"), (1, "You don't hold shop.\n"))
+        self.assertIn("by parent", self.run_queue("viewer", "list")[1])
+
+    def test_child_that_waits_already_goes_when_its_parent_gets_the_turn(self):
+        self.run_queue("a", "take", "shop")
+        parent = self.start("parent", "take", "shop", CLAUDE_PID=str(os.getpid()))
+        while "1. parent" not in self.run_queue("viewer", "list")[1]:
+            time.sleep(0.05)
+        child = self.wait_in_line("child")
+        self.run_queue("a", "release", "shop")
+        self.assertIn("Your turn", parent.communicate(timeout=5)[0])
+        self.assertIn("started you holds shop", child.communicate(timeout=5)[0])
+        self.assertNotIn("1.", self.run_queue("viewer", "list")[1])
+
+    def test_session_that_asks_twice_gets_one_turn(self):
+        self.run_queue("a", "take", "shop")
+        first, second = self.wait_in_line("b"), self.wait_in_line("b")
+        self.run_queue("a", "release", "shop")
+        said = sorted(p.communicate(timeout=5)[0].split(":")[0].strip() for p in (first, second))
+        self.assertEqual(said, ["You already hold shop.", "Your turn"])
+
+    def test_same_session_under_a_new_id_keeps_its_turn(self):
+        self.run_queue("a", "take", "shop")  # /clear gives a session a new id
+        pid = str(self.session("a").pid)
+        self.assertIn("already hold", self.run_queue("after-clear", "take", "shop", CLAUDE_PID=pid)[1])
+        self.assertEqual(self.run_queue("after-clear", "release", "shop", CLAUDE_PID=pid), (0, "Released shop.\n"))
 
     def assert_one_clear_line(self, result):
         code, out = result

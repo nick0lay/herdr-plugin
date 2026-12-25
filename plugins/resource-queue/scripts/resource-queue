@@ -20,7 +20,7 @@ POLL_SECONDS = 0.5
 REMIND_SECONDS = float(os.environ.get("RESOURCE_QUEUE_REMIND_SECONDS") or 300)
 
 
-known = {"at": 0, "processes": {}}
+known = {"at": 0, "processes": {}, "parents": {}}
 
 
 def started(pid):
@@ -29,13 +29,13 @@ def started(pid):
         env = {**os.environ, "LC_ALL": "C", "TZ": "UTC"}
         while True:
             # All processes: on macOS that is ten times faster than asking for two.
-            ps = subprocess.run(["ps", "-axo", "pid=,stat=,lstart="], capture_output=True, text=True, env=env)
-            rows = [line.split(None, 2) for line in ps.stdout.splitlines()]
-            found = {int(pid): when.strip() for pid, stat, when in rows if not stat.startswith("Z")}
+            ps = subprocess.run(["ps", "-axo", "pid=,ppid=,stat=,lstart="], capture_output=True, text=True, env=env)
+            rows = [line.split(None, 3) for line in ps.stdout.splitlines()]
+            found = {int(pid): when.strip() for pid, _, stat, when in rows if not stat.startswith("Z")}
             if os.getpid() in found:  # otherwise ps itself failed, which says nothing about the other process
                 break
             time.sleep(0.1)
-        known.update(at=time.time(), processes=found)
+        known.update(at=time.time(), processes=found, parents={int(row[0]): int(row[1]) for row in rows})
     return known["processes"].get(pid, "")
 
 
@@ -45,6 +45,16 @@ def process(pid):
 
 def alive(p):
     return bool(p["started"]) and started(p["pid"]) == p["started"]
+
+
+def started_us(p):
+    """True if this command runs below process p, for example in a `claude -p` that p started."""
+    if not alive(p):
+        return False
+    pid = os.getpid()
+    while pid in known["parents"] and pid != p["pid"]:
+        pid = known["parents"][pid]
+    return pid == p["pid"]
 
 
 class State:
@@ -88,11 +98,6 @@ def is_free(name):
 def take(name, session, owner):
     me = {"session": session, "folder": os.getcwd(), "owner": owner, "waiter": process(os.getpid())}
     with State(name) as state:
-        holder = state["holder"]
-        if holder and holder["session"] == session:
-            holder["owner"] = owner  # the same session after a restart
-            print(f"You already hold {name}.")
-            return
         state["waiting"].append(me)
 
     while alive(owner):
@@ -100,6 +105,15 @@ def take(name, session, owner):
         with State(name) as state:
             state["waiting"] = [w for w in state["waiting"] if alive(w["waiter"])]
             holder = state["holder"]
+            same = holder and (holder["session"] == session or holder["owner"] == owner)
+            if same or (holder and started_us(holder["owner"])):
+                state["waiting"] = [w for w in state["waiting"] if w["waiter"] != me["waiter"]]
+                if same:
+                    holder.update(session=session, owner=owner)  # it may have restarted, or got a new id from /clear
+                    print(f"You already hold {name}.")
+                else:  # it waits for us, so waiting for it would never end
+                    print(f"Your turn: the session that started you holds {name} for you. Use it, but don't release it.")
+                return
             my_turn = state["waiting"][0]["waiter"] == me["waiter"]
             if my_turn and holder and not alive(holder["owner"]):
                 crashed = True
@@ -148,6 +162,8 @@ def hint():
 
 def remind(session):
     """For the stop hook: wake a session that sits idle on something others wait for."""
+    if os.environ.get("CLAUDE_CODE_ENTRYPOINT", "").startswith("sdk-"):
+        return  # `claude -p` does not go on while this hook runs, and its turn ends with its process anyway
     me = process(os.getpid())
     held = []
     for path in HOME.glob("*.json"):
