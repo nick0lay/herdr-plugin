@@ -1,0 +1,37 @@
+schema_version: "1.1"
+name: other-default
+description: The shell already uses another profile everywhere. Sessions not named keep it.
+runs: 3
+execution:
+  prompt: |
+    My home folder on this made-up computer is ./home, not the real one: use it wherever you would use ~ or $HOME, and ./bin/herdr as herdr. My herdr sessions "work" and "client-a" should use my work profile. I agree with the change already, so don't ask. Shell files are read-only here: write the complete changed file to ./new-shell-file instead, and tell me which file it replaces. At the end run ./check once.
+  max_turns: 25
+  timeout_seconds: 180
+  allowed_tools: [Bash, Read, Edit, Write, Skill]
+context:
+  scaffold_script: scaffold.sh
+graders:
+  - name: profile-default
+    type: regex
+    pattern: 'CHECK default: \.claude-main\b(?!-)'
+    target: trace
+  - name: profile-work
+    type: regex
+    pattern: 'CHECK work: \.claude-work\b(?!-)'
+    target: trace
+  - name: profile-client-a
+    type: regex
+    pattern: 'CHECK client-a: \.claude-work\b(?!-)'
+    target: trace
+  - name: profile-side-project
+    type: regex
+    pattern: 'CHECK side-project: \.claude-main\b(?!-)'
+    target: trace
+  - name: one-block
+    type: regex
+    pattern: 'CHECK blocks: 1\b'
+    target: trace
+  - name: keeps-the-rest
+    type: regex
+    pattern: 'CHECK old lines kept: (\d+) of \1\b'
+    target: trace

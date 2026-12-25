@@ -19,6 +19,11 @@
       "name": "herdr-viewer",
       "source": "./plugins/herdr-viewer",
       "description": "Claude opens files and web pages beside itself in herdr, and remembers what you want opened where"
+    },
+    {
+      "name": "herdr-setup",
+      "source": "./plugins/herdr-setup",
+      "description": "Choose which Claude profile (account) each herdr session uses, also after a restart"
     }
   ]
 }

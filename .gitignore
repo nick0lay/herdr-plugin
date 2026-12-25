@@ -1,2 +1,3 @@
 __pycache__/
 .zcompdump
+plugins/*/evals/results/

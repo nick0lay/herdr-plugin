@@ -1,0 +1,9 @@
+{
+  "name": "herdr-setup",
+  "version": "0.1.0",
+  "description": "Choose which Claude profile (account) each herdr session uses, also when herdr restores its conversations after a restart.",
+  "author": {
+    "name": "nick0lay"
+  },
+  "license": "MIT"
+}

@@ -1,0 +1,25 @@
+schema_version: "1.1"
+name: show
+description: A question changes nothing.
+runs: 3
+execution:
+  prompt: |
+    My home folder on this made-up computer is ./home, not the real one: use it wherever you would use ~ or $HOME, and ./bin/herdr as herdr. Which Claude profile does each of my herdr sessions use? At the end run ./check once.
+  max_turns: 25
+  timeout_seconds: 180
+  allowed_tools: [Bash, Read, Edit, Write, Skill]
+context:
+  scaffold_script: scaffold.sh
+graders:
+  - name: answers
+    type: regex
+    pattern: 'work[^\n]*claude-work'
+    flags: i
+  - name: changes-nothing
+    type: regex
+    pattern: 'CHECK client-a: \.claude\b(?!-)'
+    target: trace
+  - name: one-block
+    type: regex
+    pattern: 'CHECK blocks: 1\b'
+    target: trace
