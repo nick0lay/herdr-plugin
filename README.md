@@ -14,6 +14,9 @@ Small, independent Claude Code plugins for running several sessions side by side
 > sessions started elsewhere, such as in VS Code, a desktop app or a plain terminal, so things may not work as
 > expected there.
 
+Tested on macOS with real herdr sessions. On Linux only the unit tests of `resource-queue` and `herdr-sessions` were
+run, not real herdr sessions. `herdr-viewer` is for macOS only.
+
 ## Install
 
 In the folder of the project that should use the plugin:

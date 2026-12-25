@@ -20,7 +20,7 @@ Full version, for operators too: `docs/principles.md`.
 - Test every assumption before building on it.
 - Test every feature, ideally end to end with real sessions or with an eval.
 - Keep skills short and clear. Add guidance only after the simple version failed.
-- This repo will be public. No personal data, no names or logs of real projects. Only coffee shop results belong here.
+- This repo is public. No personal data, no names or logs of real projects. Only coffee shop results belong here.
 
 ## Testing
 
