@@ -2,7 +2,12 @@
 
 Claude Code sessions take turns on something that can't run twice: a heavy local service,
 a fixed port, a browser. A waiting session ends its turn and is woken when the resource is
-free. Works with or without herdr. Needs Python 3.9 or newer, on macOS or Linux.
+free. Needs Python 3.9 or newer, on macOS or Linux.
+
+> [!WARNING]
+> Made for sessions that run inside [herdr](https://herdr.dev). It doesn't need herdr to run, but it has no control
+> over sessions started elsewhere, such as in VS Code, a desktop app or a plain terminal. They may not wait for their
+> turn, or may hang. A session without this plugin doesn't know about the queue at all.
 
 ## Set up a project
 
