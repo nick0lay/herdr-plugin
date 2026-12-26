@@ -121,18 +121,32 @@ def browser_here():
 
 
 WATCH = """import os, subprocess, sys, time
+pane, name = int(sys.argv[1]), sys.argv[2]
 os.setsid()
-while os.getppid() == int(sys.argv[1]):
-    time.sleep(0.2)
-subprocess.run(["fresh", "--cmd", "daemon", "kill", sys.argv[2]])"""
+os.dup2(os.open(os.devnull, os.O_WRONLY), 1)
+def daemon(*command):
+    return subprocess.run(["fresh", "--cmd", "daemon", *command], capture_output=True, text=True).stdout
+started = False
+try:
+    while True:
+        os.kill(pane, 0)
+        started = started or name in daemon("list").split()
+        time.sleep(0.2)
+except ProcessLookupError:
+    pass
+until = time.time() + 20
+while "No daemon found" in daemon("kill", name) and not started and time.time() < until:
+    time.sleep(0.5)"""
 
 
 def editor_command(name, place):
     """Fresh ends with its pane. Left in the background, it would keep its files read-only for the
     next editor. Text the operator hasn't saved is kept by Fresh and comes back with the file.
-    herdr kills all that runs in a pane when it closes, so the watcher runs outside of it."""
+    herdr kills all that runs in a pane when it closes, so the watcher runs outside of it.
+    $(...) waits until the watcher is out and has let go of its output. Only then Fresh starts.
+    If the pane closes before Fresh has its daemon, the daemon still comes, so the watcher waits for it."""
     watch = shlex.join([sys.executable, "-c", WATCH])
-    return f"{watch} $$ {name} >/dev/null 2>&1 </dev/null &\nexec {shlex.join(['fresh', '--no-upgrade-check', '-a', name, place])}"
+    return f": $({watch} $$ {name} 2>/dev/null </dev/null &)\nexec {shlex.join(['fresh', '--no-upgrade-check', '-a', name, place])}"
 
 
 def show_tree(pane):

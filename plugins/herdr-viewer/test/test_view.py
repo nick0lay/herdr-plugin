@@ -234,21 +234,50 @@ class Test(unittest.TestCase):
 
     def test_editor_ends_with_its_pane(self):
         """herdr kills everything in a pane that closes, so nothing in it can clean up."""
-        self.view("app.py", "--in", "inline")
-        (self.bin / "fresh").unlink()
-        (self.bin / "fresh").write_text('#!/bin/bash\necho "fresh $*" >> "$FAKE/log"\n[ "$1" = --cmd ] || exec sleep 60\n')
-        (self.bin / "fresh").chmod(0o755)
-        (self.home / "again").write_text((self.home / "start").read_text())
-        path = f"{self.bin}:{os.environ['PATH']}"
-        script = (self.home / "again").read_text().splitlines()
-        script = "\n".join(f"export PATH={path}" if line.startswith("export PATH=") else line for line in script)
-        pane = subprocess.Popen(["sh", "-c", script], env={**os.environ, "FAKE": str(self.home)}, start_new_session=True)
-        log = lambda: (self.home / "log").read_text()
-        self.wait_for(lambda: "-a view-" in log())
-        self.assertNotIn("daemon kill", log())
+        daemon, pane = self.start_editor()
+        daemon.write_text("view-default-w1-t1")
+        self.wait_for(lambda: "saw the daemon" in self.logged())
+        self.assertNotIn("daemon kill", self.logged())
         os.killpg(pane.pid, signal.SIGKILL)
         pane.wait()
-        self.wait_for(lambda: "daemon kill view-" in log())
+        self.wait_for(lambda: not daemon.exists())
+        daemon.write_text("view-default-w1-t1")  # the next editor of this tab
+        time.sleep(2)
+        self.assertTrue(daemon.exists())
+
+    def test_editor_ends_when_its_pane_closes_during_the_start(self):
+        daemon, pane = self.start_editor()
+        os.killpg(pane.pid, signal.SIGKILL)
+        pane.wait()
+        self.wait_for(lambda: "No daemon found" in self.logged())
+        daemon.write_text("view-default-w1-t1")
+        self.wait_for(lambda: not daemon.exists())
+
+    def start_editor(self):
+        """Runs what was typed into the pane. The file "daemon" stands for the part of Fresh that outlives the pane."""
+        self.view("app.py", "--in", "inline")
+        (self.bin / "fresh").unlink()
+        (self.bin / "fresh").write_text("""#!/bin/bash
+echo "fresh $*" >> "$FAKE/log"
+case "$*" in
+  "--cmd daemon list") [ ! -e "$FAKE/daemon" ] || { cat "$FAKE/daemon"; echo "saw the daemon" >> "$FAKE/log"; } ;;
+  "--cmd daemon kill"*) rm "$FAKE/daemon" 2>/dev/null || echo "No daemon found to kill." | tee -a "$FAKE/log" ;;
+  *) exec sleep 60 ;;
+esac
+""")
+        (self.bin / "fresh").chmod(0o755)
+        path = f"{self.bin}:/usr/bin:/bin"  # never the real Fresh
+        script = (self.home / "start").read_text().splitlines()
+        script = "\n".join(f"export PATH={path}" if line.startswith("export PATH=") else line for line in script)
+        self.assertIn("os.setsid()", script)
+        script = script.replace("os.setsid()", "time.sleep(1); os.setsid()")  # a busy computer
+        pane = subprocess.Popen(["sh", "-c", script], env={**os.environ, "FAKE": str(self.home)}, start_new_session=True)
+        self.addCleanup(lambda: pane.poll() is None and os.killpg(pane.pid, signal.SIGKILL))
+        self.wait_for(lambda: "-a view-" in self.logged())
+        return self.home / "daemon", pane
+
+    def logged(self):
+        return (self.home / "log").read_text()
 
     def wait_for(self, check):
         until = time.time() + 20
