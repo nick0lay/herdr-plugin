@@ -407,7 +407,10 @@ def place(s):
 
 
 def remove_place(s):
-    """Close the tab, or the space with its worktree. Git refuses if work would be lost; the branch always stays."""
+    """Close the tab, or the space with its worktree. The branch always stays.
+
+    `close` has refused uncommitted changes before this. Files that git ignores are deleted without a warning.
+    """
     if s["branch"]:
         herdr("worktree", "remove", "--workspace", s["place"]["space"])
     else:

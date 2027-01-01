@@ -30,7 +30,7 @@ What Claude runs for that, and what you can run too:
 |---|---|
 | `start NAME --why TEXT --brief FILE` | New tab in the space of the repo that the calling session was started in, whatever the current folder is. `--repo PATH` uses the space of another repo, `--branch NAME` makes a herdr worktree there, `--base REF` builds on another branch, `-- OPTIONS` go to Claude |
 | `tree` | Who started whom, why, and what each session does now |
-| `close NAME` | Close a finished session. Refuses if its result wasn't read or changes aren't committed. Branches are kept |
+| `close NAME` | Close a finished session. Refuses if its result wasn't read or changes aren't committed. Branches are kept. **Files that git ignores are deleted with the worktree**, without a warning |
 | `resume NAME` | Open a session again after it died |
 | `limit [N]` | Show or set how deep chains may get, 10 by default |
 | `investigate NAME` | A separate headless Claude reads the chain and explains why it got this deep |
